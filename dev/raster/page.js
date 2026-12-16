@@ -125,6 +125,12 @@ function measureCard(card, where, out) {
     const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
     const r = clip && body.contains(clip) ? box(clip) : box(el)
     if (r.width === 0 && r.height === 0) continue
+    // The preview's lines run through the card's padding, from edge to edge.
+    if (isPreview && el.classList.contains('x') && r.height <= 1.5 && el.children.length === 0) {
+      const pad = parseFloat(getComputedStyle(card).paddingLeft)
+      if (!near(r.left, b.left - pad) || !near(r.right, b.right + pad)) fault('Linie von Kartenrand zu Kartenrand', `${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Rand ${(b.left - pad).toFixed(0)} bis ${(b.right + pad).toFixed(0)}`)
+      continue
+    }
     if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
     if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))
   }

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- In the preview's footer a logo turns into an arrow while you point at it, and the links show no underline
+- The preview's lines are quieter and run across the whole card
+
 ## 1.1.0
 
 - Hover over the ticket number or title to see the ticket: priority, status, title, assignee, due date, release or cycle, sub-issues, a short description and the latest comment
