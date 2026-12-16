@@ -955,11 +955,11 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
-      // Ticket preview in the compact style of Linear: groups 12 px apart, inside 4 px, small type for everything
-      // that is not the title. Its own grid, checked by dev/raster: key "preview".
+      // Ticket preview in the compact style of Linear: groups 12 px apart, small type for everything
+      // that is not the title, every gap inside a group 4 px. Its own grid, checked by dev/raster: key "preview".
       const previewBody = (p: Preview): RenderChildren => (
         <Box key="preview" flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
-          <Box flexDirection="column" rowGap={0.2}>
+          <Box flexDirection="column" rowGap={0.4}>
             <Text size="caption" dimColor>{p.kicker}</Text>
             <Text weight="semibold">{p.title}</Text>
           </Box>
@@ -968,7 +968,7 @@ export const register: Register = (on, options) => {
           </Box>
           {p.description === '' ? null : <Text size="footnote" dimColor>{p.description}</Text>}
           {p.comment === null ? null : (
-            <Box flexDirection="column" rowGap={0.2}>
+            <Box flexDirection="column" rowGap={0.4}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                 <Svg source={p.comment.avatar} alt="" width={16} height={16} />
                 <Text size="footnote" weight="semibold">{p.comment.author}</Text>

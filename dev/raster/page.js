@@ -9,9 +9,9 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (key "preview") has its own compact grid: 2 px kicker to title, 4 px inside a group,
+// The ticket preview (key "preview") has its own compact grid: 4 px inside every group,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
-const PREVIEW_RULE = { gaps: [0, 2, 4, 8, 12], chip: 20, avatar: 16 }
+const PREVIEW_RULE = { gaps: [0, 4, 8, 12], chip: 20, avatar: 16 }
 // Type scale of the app (app bundle, December 2026): size in px and line height in px.
 const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
 const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
@@ -158,7 +158,7 @@ function measurePreview(body, fault) {
     const items = [...column.children].filter(el => box(el).height > 0)
     for (let i = 1; i < items.length; i++) {
       const gap = box(items[i]).top - box(items[i - 1]).bottom
-      if (!PREVIEW_RULE.gaps.some(g => near(gap, g))) fault('Abstand 2, 4, 8 oder 12 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+      if (!PREVIEW_RULE.gaps.some(g => near(gap, g))) fault('Abstand 4, 8 oder 12 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
     }
   }
   for (const svg of body.querySelectorAll('.svg')) {
