@@ -1398,8 +1398,10 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
-      const withCard = (key: string, anchor: RenderChildren, body: RenderChildren): RenderChildren => (
-        <Box key={`${key}-card`} flexDirection="row" alignItems="center" flexShrink={0} {...REACH}>
+      // A badge is 22 px high, the band's line 20 px: its anchor gives 1 px back above and below, so the band stays
+      // 40 px high whether a badge shows or not (SHIP-30).
+      const withCard = (key: string, anchor: RenderChildren, body: RenderChildren, height = 20): RenderChildren => (
+        <Box key={`${key}-card`} flexDirection="row" alignItems="center" flexShrink={0} {...REACH} marginY={REACH.marginY - (height - 20) / 20}>
           {anchor}
           {floating(body)}
         </Box>
@@ -1454,8 +1456,8 @@ export const register: Register = (on, options) => {
         issue !== null || id === null || current.ticket === null
           ? null
           : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(ticketCard(current.ticket, null, url !== undefined))),
-        status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
-        ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), cardBody(badge.card))),
+        status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan)), BADGE_HEIGHT),
+        ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), cardBody(badge.card), BADGE_HEIGHT)),
       ].filter(item => item !== null)
       const hasLead = leadItems.length > 0
       const stepBody = cardBody(stepCard(flow, action?.prompt ?? ''))
@@ -1517,7 +1519,7 @@ export const register: Register = (on, options) => {
           )}
           {fit.badges === 0 ? null : (
             <Box key="badges" flexDirection="row" alignItems="center" columnGap={1} flexShrink={0} paddingLeft={hasLead && titleNode === null ? 1 : 0}>
-              {badges.slice(0, fit.badges).map((badge, index) => withCard(`badge-${index}`, draw(badge.one, `badge-${index}`, BADGE_HEIGHT), cardBody(badge.card)))}
+              {badges.slice(0, fit.badges).map((badge, index) => withCard(`badge-${index}`, draw(badge.one, `badge-${index}`, BADGE_HEIGHT), cardBody(badge.card), BADGE_HEIGHT))}
             </Box>
           )}
           <Box key="spacer" flexGrow={1} minWidth={2} />
@@ -1543,7 +1545,7 @@ export const register: Register = (on, options) => {
                   ),
                 ]
               ) : (
-                withCard('flow-step', draw(shownStep, 'flow-step', BADGE_HEIGHT), stepBody)
+                withCard('flow-step', draw(shownStep, 'flow-step', BADGE_HEIGHT), stepBody, BADGE_HEIGHT)
               )}
             </Box>
           )}
