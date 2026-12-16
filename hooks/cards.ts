@@ -63,6 +63,8 @@ export type Preview = {
   comment: { avatar: string; author: string; when: string; text: string } | null
   /** The ticket in Linear, for the footer's button; empty when unknown. */
   url: string
+  /** Where `url` leads: "Linear" or "YouTrack". */
+  host: string
 }
 
 /**
@@ -176,6 +178,7 @@ export function ticketPreview(issue: Issue, latest: Latest | null, now: number):
     description: cutWords(plainText(issue.description), PREVIEW.description),
     comment: comment === null || words === '' ? null : { avatar: avatarSvg(comment.author), author: comment.author, when: shortDate(comment.at), text: words },
     url: issue.url,
+    host: issue.url.startsWith('https://linear.app/') ? 'Linear' : 'YouTrack',
   }
 }
 

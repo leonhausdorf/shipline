@@ -8,7 +8,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Deploy, Issue, IssueRow, Panel, Last, PrState, Progress } from '../types'
+import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { densityFor, titleRoom, viewOf } from './layout'
 import type { Density, Parts, Tone, View, ViewStep } from './layout'
 import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
@@ -41,20 +41,26 @@ import {
   teamsOf,
   ticketInLink,
   workspaceOf,
+  firstUrl,
 } from './linear'
 import {
   EMPTY,
   LINEAR_SERVERS,
   LINEAR_TEAMS,
   SWITCH,
+  YOUTRACK_SERVERS,
   addTicket,
   configure,
   ghIssueIn,
   isBaseBranch,
   isLinear,
+  isSeenInLinear,
   isTicketTool,
+  isYouTrackTicket,
   kindsOf,
+  learnLinearIssues,
   learnServers,
+  learnYouTrackIssues,
   normalize,
   prIn,
   prStatus,
@@ -66,6 +72,9 @@ import {
   touchesPr,
 } from './track'
 import { themed } from './theme'
+import { drawBand, drawIssues, drawOverview } from './vscode'
+import type { Mark } from './vscode'
+import { MY_ISSUES, YOUTRACK_FIELDS, YOUTRACK_PAGE, YOUTRACK_PAGES, youtrackPage } from './youtrack'
 
 const progress = atom({ plugin: 'shipline', key: 'progress' } as const, EMPTY)
 const hidden = atom({ plugin: 'shipline', key: 'hidden' } as const, false)
@@ -88,6 +97,8 @@ const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { sh
 const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-2' })
 const commitAtom = atom({ plugin: 'shipline', key: 'commit' } as const, null, { shape: 'commit-1' })
 const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-1' })
+const NO_ISSUES: IssueList = { rows: null, hasMore: false, query: '', busy: null, error: null }
+const issuesAtom = atom({ plugin: 'shipline', key: 'issues' } as const, NO_ISSUES, { shape: 'issues-1' })
 const liveAtom = atom({ plugin: 'shipline', key: 'live' } as const, NO_LIVE, { shape: 'live-2' })
 const deployAtom = atom({ plugin: 'shipline', key: 'deploy' } as const, null, { shape: 'deploy-1' })
 /** The last activity and its outcome. */
@@ -100,6 +111,10 @@ const faultAtom = atom({ plugin: 'shipline', key: 'fault' } as const, null)
 
 const PANE = 'shipline-ticket'
 const LEGEND = 'shipline-icons'
+/** In VS Code: what the desktop app explains in hover cards. */
+const OVERVIEW = 'shipline-overview'
+/** In VS Code: my tickets beside the chat. */
+const ISSUES = 'shipline-issues'
 const TITLE_SPACER = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="1"></svg>'
 /** Half a px as app spacing: horizontally in columns (7.5 px), vertically in half lines (10 px). */
 const HALF_PX = { x: 0.067, y: 0.05 }
@@ -110,7 +125,6 @@ const HOVER_FILL = '#8b949e2e'
 const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, marginY: -0.1 }
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
 const REACH = { paddingY: 1, marginY: -1 }
-type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
 /**
@@ -421,6 +435,58 @@ async function linear($: EngineInterface, tool: string, args: Record<string, unk
   throw new Error(t().linear.notConnected)
 }
 
+// ---------- YouTrack ----------
+
+/** Searches YouTrack over the connection the person has in Claude Code. shipline never writes there. */
+async function youtrack($: EngineInterface, query: string, offset = 0): Promise<ReturnType<typeof youtrackPage>> {
+  let failure: unknown = null
+  for (const server of YOUTRACK_SERVERS) {
+    try {
+      const page = youtrackPage(payloadOf(await $.mcp.call(server, 'search_issues', { query, customFieldsToReturn: YOUTRACK_FIELDS, limit: YOUTRACK_PAGE, offset })))
+      learnYouTrackIssues(page.issues)
+      return page
+    } catch (error) {
+      failure = error
+    }
+  }
+  throw failure
+}
+
+/** Several pages of a search. */
+async function youtrackRows($: EngineInterface, query: string): Promise<{ rows: IssueRow[]; hasMore: boolean }> {
+  const rows: IssueRow[] = []
+  let hasMore = true
+  for (let page = 0; page < YOUTRACK_PAGES && hasMore; page += 1) {
+    const found = await youtrack($, query, page * YOUTRACK_PAGE)
+    rows.push(...found.issues.map(({ id, title, status, statusType, priority }) => ({ id, title, status, statusType, priority })))
+    hasMore = found.hasMore
+  }
+  return { rows, hasMore }
+}
+
+let areProjectsKnown = false
+/** My open issues name the projects; only then does INF-12 in a message or branch count as a ticket. */
+async function learnYouTrack($: EngineInterface): Promise<void> {
+  if (areProjectsKnown || YOUTRACK_SERVERS.size === 0) {
+    return
+  }
+  areProjectsKnown = true
+  try {
+    await youtrackRows($, MY_ISSUES)
+  } catch {
+    // The next message tries again.
+    areProjectsKnown = false
+    return
+  }
+  await setBranch($)
+  const named = ticketIn(unmatched)
+  if (named !== undefined) {
+    unmatched = ''
+    await setTicket($, named)
+  }
+  later($)
+}
+
 /** The session's tools tell which ticket systems are connected. */
 async function learnTools($: EngineInterface): Promise<void> {
   try {
@@ -429,6 +495,22 @@ async function learnTools($: EngineInterface): Promise<void> {
     }
   } catch {
     // Without a tool list the settings apply.
+  }
+}
+
+/** MCP servers connect shortly after the session starts; until then it is asked again after these pauses. */
+const CONNECT_MS = [3_000, 5_000, 12_000, 30_000]
+
+/** Finds the connected ticket systems and learns their keys, again after each of `pauses` while one is missing. */
+function connect($: EngineInterface, pauses: readonly number[] = []): void {
+  void learnTools($).then(() => Promise.all([learnTeams($), learnYouTrack($)])).catch(() => undefined)
+  const [pause, ...rest] = pauses
+  if (pause !== undefined) {
+    $.clock.after(pause, () => {
+      if (LINEAR_SERVERS.size === 0 || YOUTRACK_SERVERS.size === 0) {
+        connect($, rest)
+      }
+    })
   }
 }
 
@@ -491,9 +573,33 @@ function messageOf(error: unknown): string {
   return cut((error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' '), 200)
 }
 
+/** Loads the active ticket from YouTrack; returns whether it exists there. */
+async function refreshYouTrackIssue($: EngineInterface, ticket: string): Promise<boolean> {
+  try {
+    const issue = (await youtrack($, `issue ID: ${ticket}`)).issues.find(one => one.id === ticket)
+    if (issue !== undefined && (await readProgress($)).ticket === ticket) {
+      await update($, issueAtom, () => issue)
+      await update($, faultAtom, () => null)
+    }
+    return issue !== undefined
+  } catch (error) {
+    await update($, faultAtom, () => messageOf(error))
+    return false
+  }
+}
+
+/** After a failed read: is the ticket missing, or is Linear down? It is missing if Linear never returned it but answers another call. */
+async function isMissingInLinear($: EngineInterface, ticket: string): Promise<boolean> {
+  return !isSeenInLinear(ticket) && (await linear($, 'list_teams', { limit: 1 }).then(() => true, () => false))
+}
+
 /** Loads the active ticket. An error shows in `/shipline` and in the panel, the band stays quiet. */
 async function refreshIssue($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
+  if (isYouTrackTicket(ticket)) {
+    await refreshYouTrackIssue($, ticket)
+    return
+  }
   if (!isLinearTicket(ticket)) {
     return
   }
@@ -501,6 +607,7 @@ async function refreshIssue($: EngineInterface): Promise<void> {
     // Relations, releases and the cycle need fields that older Linear servers may not know; then without them.
     const payload = await linear($, 'get_issue', { id: ticket, fields: ISSUE_FIELDS }).catch(() => linear($, 'get_issue', { id: ticket }))
     const issue = issueOf(payload)
+    learnLinearIssues([issue])
     if ((await readProgress($)).ticket === ticket) {
       await learnWorkspace($, issue.url)
       await update($, issueAtom, () => issue)
@@ -508,6 +615,10 @@ async function refreshIssue($: EngineInterface): Promise<void> {
       await refreshLatest($, issue)
     }
   } catch (error) {
+    // The key can belong to both systems: a ticket Linear does not have is looked up in YouTrack.
+    if (YOUTRACK_SERVERS.size > 0 && (await isMissingInLinear($, ticket)) && (await refreshYouTrackIssue($, ticket))) {
+      return
+    }
     await update($, faultAtom, () => messageOf(error))
   }
 }
@@ -621,21 +732,112 @@ async function loadPanel($: EngineInterface): Promise<void> {
   }
 }
 
+const LINEAR_ROWS = 30
+async function linearRows($: EngineInterface, query: string): Promise<{ rows: IssueRow[]; hasMore: boolean }> {
+  const answers = (
+    query === ''
+      ? await Promise.all(['started', 'unstarted'].map(state => linear($, 'list_issues', { assignee: 'me', state, limit: LINEAR_ROWS })))
+      : [await linear($, 'list_issues', { query, limit: LINEAR_ROWS })]
+  )
+  const found = answers.map(issuesOf)
+  learnLinearIssues(found.flat())
+  const url = answers.map(firstUrl).find(one => one !== '')
+  if (url !== undefined) {
+    await learnWorkspace($, url)
+  }
+  return { rows: found.flat(), hasMore: found.some(rows => rows.length >= LINEAR_ROWS) }
+}
+
+/** My open tickets, or those matching `query`, from every connected system. A failure only counts if none answers. */
+async function fetchRows($: EngineInterface, query: string): Promise<{ rows: IssueRow[]; hasMore: boolean }> {
+  const hasYouTrack = YOUTRACK_SERVERS.size > 0
+  const answers = await Promise.allSettled([
+    ...(LINEAR_SERVERS.size > 0 || !hasYouTrack ? [linearRows($, query)] : []),
+    ...(hasYouTrack ? [youtrackRows($, query === '' ? MY_ISSUES : query)] : []),
+  ])
+  const found = answers.flatMap(answer => (answer.status === 'fulfilled' ? [answer.value] : []))
+  const failed = answers.find(answer => answer.status === 'rejected')
+  if (found.length === 0 && failed !== undefined) {
+    throw failed.reason
+  }
+  // The same number in both systems: Linear comes first in `found` and keeps it.
+  const rows = [...new Map(found.flatMap(one => one.rows).reverse().map(row => [row.id, row])).values()].reverse()
+  return { rows: sortRows(rows), hasMore: found.some(one => one.hasMore) }
+}
+
 async function loadRows($: EngineInterface, query: string): Promise<void> {
   await setPanel($, { mode: 'pick', query, busy: t().panel.loadingTickets, error: null, info: null })
   try {
-    const found =
-      query === ''
-        ? await Promise.all(
-            ['started', 'unstarted'].map(state => linear($, 'list_issues', { assignee: 'me', state, limit: 30 })),
-          )
-        : [await linear($, 'list_issues', { query, limit: 30 })]
+    const { rows } = await fetchRows($, query)
     if ((await read($, panelAtom)).query === query) {
-      await setPanel($, { rows: sortRows(found.flatMap(issuesOf)), busy: null })
+      await setPanel($, { rows, busy: null })
     }
   } catch (error) {
     await setPanel($, { busy: null, error: messageOf(error) })
   }
+}
+
+/** Fills the Issues pane. It has its own list and search, so an open ticket panel stays as it is. */
+async function loadIssues($: EngineInterface, query: string): Promise<void> {
+  await update($, issuesAtom, current => ({ ...current, query, busy: t().panel.loadingTickets, error: null }))
+  const finish = (part: Partial<IssueList>): Promise<unknown> =>
+    update($, issuesAtom, current => (current.query === query ? { ...current, ...part, busy: null } : current))
+  try {
+    await finish(await fetchRows($, query))
+  } catch (error) {
+    await finish({ error: messageOf(error) })
+  }
+}
+
+/** Reads the Issues pane's list again without a loading line. A failure keeps the old list. */
+async function refreshIssues($: EngineInterface): Promise<void> {
+  const { query } = await read($, issuesAtom)
+  try {
+    const found = await fetchRows($, query)
+    await update($, issuesAtom, current => (current.query === query ? { ...current, ...found } : current))
+  } catch {
+    // The next round tries again.
+  }
+}
+
+const ISSUES_POLL_MS = 2 * 60_000
+let isFollowing = false
+/** Keeps the list beside the chat current for as long as it is open. */
+function followIssues($: EngineInterface): void {
+  if (isFollowing) {
+    return
+  }
+  isFollowing = true
+  $.clock.after(ISSUES_POLL_MS, () => {
+    isFollowing = false
+    void isIssuesOpen($).then(async isOpen => {
+      if (isOpen) {
+        await refreshIssues($)
+        followIssues($)
+      }
+    }).catch(() => undefined)
+  })
+}
+
+async function isIssuesOpen($: EngineInterface): Promise<boolean> {
+  try {
+    return (await $.ui.panes()).some(pane => pane.id === ISSUES)
+  } catch {
+    return false
+  }
+}
+
+async function openIssues($: EngineInterface): Promise<void> {
+  await $.ui.open({ id: ISSUES, title: t().issues.title })
+  await loadIssues($, '')
+  followIssues($)
+}
+
+/** Makes the ticket the active one and puts the request for it into the prompt. */
+async function take($: EngineInterface, row: IssueRow): Promise<void> {
+  await setTicket($, row.id)
+  await toPrompt($, startPrompt(row))
+  await refreshIssue($)
 }
 
 async function openPanel($: EngineInterface): Promise<void> {
@@ -646,6 +848,11 @@ async function openPanel($: EngineInterface): Promise<void> {
 
 async function pick($: EngineInterface, id: string): Promise<void> {
   await setTicket($, id)
+  if (isYouTrackTicket(id)) {
+    // The panel edits Linear tickets only; here the ticket becomes active and the list stays.
+    await refreshIssue($)
+    return
+  }
   // A draft belongs to the ticket it was written for.
   await update($, panelAtom, current => ({ ...current, draft: '', draftNo: current.draftNo + 1 }))
   await loadPanel($)
@@ -733,6 +940,68 @@ function summary(current: Progress, parts: Parts): string {
   )
 }
 
+// ---------- What the band shows ----------
+
+/** Everything the band and the overview draw from, read once per drawing. */
+async function situationOf($: EngineInterface) {
+  const current = await readProgress($)
+  const live = await read($, liveAtom)
+  const deploy = await read($, deployAtom)
+  const hasLive = live.badges.length > 0 || live.next !== null || (deploy !== null && deploy.state !== 'pass')
+  const parts = await partsOf($)
+  const view: View = viewOf(current, parts)
+  const loaded = await read($, issueAtom)
+  const issue = loaded !== null && loaded.id === current.ticket ? loaded : null
+  const latest = await read($, latestAtom)
+  const commit = await read($, commitAtom)
+  const pr = current.pr
+  const url = current.ticket === null ? undefined : ticketUrl(current.ticket, pr?.repo?.split('/')[0] ?? null)
+
+  // A problem comes first, then Claude's suggestion, then the next shipping step.
+  const isOpenIssue = issue !== null && !['completed', 'canceled', 'duplicate'].includes(issue.statusType)
+  const automatic =
+    view.action.text !== ''
+      ? { label: view.action.text, prompt: view.action.prompt, tone: view.action.tone }
+      : view.isIdle && isOpenIssue
+        ? { label: issue.statusType === 'started' ? t().action.resume : t().action.start, prompt: startPrompt(issue), tone: 'neutral' as const }
+        : null
+  const active = activeOf(view, live.running)
+  const last = await read($, lastAtom)
+  const broken = brokenOf(last)
+  // After an early stop work continues; after a failure the fix comes first.
+  const resume =
+    last !== null && last.kind === null
+      ? { label: t().action.resume, prompt: t().prompt.resume, tone: 'neutral' as const }
+      : broken !== null
+        ? { label: t().action.fix, prompt: t().prompt.broken(wordsOf(broken).failed), tone: 'danger' as const }
+        : null
+  const action = active !== null ? { label: ACTS[active].mode === 'wait' ? wordsOf(active).running : t().action.now(wordsOf(active).running), prompt: '', tone: 'accent' as const } : resume !== null ? resume : live.next !== null && automatic?.tone !== 'danger' ? { ...live.next, tone: 'neutral' as const } : automatic
+  return { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, resume, action }
+}
+type Situation = Awaited<ReturnType<typeof situationOf>>
+
+/** Now and next, and every badge with the card that explains it. */
+function marksOf({ current, live, deploy, view, issue, pr, active, last, resume, action }: Situation) {
+  // Only what does not come from the steps needs its own text here.
+  const isSuggested = active === null && action !== null && (resume !== null || action.label === live.next?.label || view.action.text === '')
+  const flow = flowOf(view, current, active, isSuggested ? action.label : null, last)
+  const plan = planBadge(live.plan)
+  const tasks: Mark[] = plan === null ? [] : [{ one: plan, card: planCard(live.plan) }]
+  const isPrOpen = pr !== null && pr.state !== 'merged' && pr.state !== 'closed'
+  // Red CI already explains the block, so the PR counts as open.
+  const prState = pr !== null && pr.checks === 'fail' && pr.state === 'blocked' ? 'open' : (pr?.state ?? null)
+  const git: Mark[] = [
+    ...(pr === null || prState === null ? [] : [{ one: prPill(prState, pr.number, isPrOpen ? pr.checks : null), card: prCard(pr, prState) }]),
+    ...(view.branchHint === null ? [] : [{ one: branchPill(view.branchHint), card: branchCard(view.branchHint, current.ticket) }]),
+  ]
+  // A deployment belongs to the state of the code and therefore sits on the left with PR and CI.
+  // What the band reads itself takes precedence over Claude's report.
+  const deploys: Mark[] = deploy !== null ? [{ one: deployBadge(deploy), card: deployCard(deploy) }] : live.badges.filter(badge => badge.icon === 'deploy').map(badge => ({ one: deployPill(badge), card: badgeCard(badge) }))
+  const own: Mark[] = [...live.badges.filter(badge => badge.icon !== 'deploy').map(badge => ({ one: badgeSvg(badge), card: badgeCard(badge) })), ...(issue === null ? tasks : [])]
+  // With a ticket the tasks belong next to its status, so they are not among Claude's badges.
+  return { flow, git, deploys, own, tasks: issue === null ? [] : tasks }
+}
+
 // ---------- Hooks ----------
 
 export const register: Register = (on, options) => {
@@ -761,7 +1030,7 @@ export const register: Register = (on, options) => {
     await $.tool.register(BAND_SPEC)
     await setBranch($)
     later($, true)
-    void learnTools($).then(() => learnTeams($)).catch(() => undefined)
+    connect($, CONNECT_MS)
     return next(e)
   })
 
@@ -810,9 +1079,9 @@ export const register: Register = (on, options) => {
       await update($, lastAtom, current => (current !== null && current.kind === null ? null : current))
     }
     later($, true)
-    if (LINEAR_SERVERS.size === 0 || !areTeamsKnown) {
+    if (LINEAR_SERVERS.size === 0 || (!hasTeams && !areTeamsKnown) || (YOUTRACK_SERVERS.size > 0 && !areProjectsKnown)) {
       // Connectors often connect only after startup.
-      void learnTools($).then(() => learnTeams($)).catch(() => undefined)
+      connect($)
     }
     return next(e)
   })
@@ -947,48 +1216,20 @@ export const register: Register = (on, options) => {
     }
     later($, true)
     beat($)
+    void isIssuesOpen($).then(isOpen => (isOpen ? refreshIssues($) : undefined)).catch(() => undefined)
     return done
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const current = await readProgress($)
-    const live = await read($, liveAtom)
-    const deploy = await read($, deployAtom)
-    const hasLive = live.badges.length > 0 || live.next !== null || (deploy !== null && deploy.state !== 'pass')
-    const parts = await partsOf($)
-    const view: View = viewOf(current, parts)
-    const isQuiet = e.props.hasSurvey || (await read($, hidden)) || (view.isIdle && current.ticket === null && current.pr === null && !hasLive)
+    const known = await situationOf($)
+    const { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, action } = known
+    const isQuiet = e.props.hasSurvey || (await read($, hidden)) || (view.isIdle && current.ticket === null && current.pr === null && !hasLive && e.surface !== 'vscode')
+    // In VS Code the band is there from the start: its buttons are the way to the tickets.
     if (isQuiet) {
       return next(e)
     }
     const ui = $.ui.resolve(e)
     const { Box, Text, Button, Link } = ui
-    const loaded = await read($, issueAtom)
-    const issue = loaded !== null && loaded.id === current.ticket ? loaded : null
-    const latest = await read($, latestAtom)
-    const commit = await read($, commitAtom)
-    const pr = current.pr
-    const url = current.ticket === null ? undefined : ticketUrl(current.ticket, pr?.repo?.split('/')[0] ?? null)
-
-    // A problem comes first, then Claude's suggestion, then the next shipping step.
-    const isOpenIssue = issue !== null && !['completed', 'canceled', 'duplicate'].includes(issue.statusType)
-    const automatic =
-      view.action.text !== ''
-        ? { label: view.action.text, prompt: view.action.prompt, tone: view.action.tone }
-        : view.isIdle && isOpenIssue
-          ? { label: issue.statusType === 'started' ? t().action.resume : t().action.start, prompt: startPrompt(issue), tone: 'neutral' as const }
-          : null
-    const active = activeOf(view, live.running)
-    const last = await read($, lastAtom)
-    const broken = brokenOf(last)
-    // After an early stop work continues; after a failure the fix comes first.
-    const resume =
-      last !== null && last.kind === null
-        ? { label: t().action.resume, prompt: t().prompt.resume, tone: 'neutral' as const }
-        : broken !== null
-          ? { label: t().action.fix, prompt: t().prompt.broken(wordsOf(broken).failed), tone: 'danger' as const }
-          : null
-    const action = active !== null ? { label: ACTS[active].mode === 'wait' ? wordsOf(active).running : t().action.now(wordsOf(active).running), prompt: '', tone: 'accent' as const } : resume !== null ? resume : live.next !== null && automatic?.tone !== 'danger' ? { ...live.next, tone: 'neutral' as const } : automatic
     const actionText = action === null ? null : <Text bold color={TONE[action.tone]}>{action.label}</Text>
     const actionNode =
       action === null ? null : action.prompt === '' ? (
@@ -1124,7 +1365,7 @@ export const register: Register = (on, options) => {
                 {/* Where it opens on the right: the host of the commit, then the ticket in Linear. */}
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_12PX}>
                   {commit === null || commit.url === null || commit.host === null ? null : iconLink(hostIcon(commit.host), commit.url, t().card.openOn(commit.host), 'shipline-host')}
-                  {p.url === '' ? null : iconLink(LINEAR_ICON, p.url, t().card.openOn('Linear'), 'shipline-linear')}
+                  {p.url === '' ? null : iconLink(p.host === 'Linear' ? LINEAR_ICON : REPO_ICON, p.url, t().card.openOn(p.host), 'shipline-linear')}
                 </Box>
               </Box>
             </Box>
@@ -1162,24 +1403,10 @@ export const register: Register = (on, options) => {
       )
       const small = (source: string, alt: string): Drawn => ({ source, alt, width: 16 })
 
-      // Only what does not come from the steps needs its own text here.
-      const isSuggested = active === null && action !== null && (resume !== null || action.label === live.next?.label || view.action.text === '')
-      const flow = flowOf(view, current, active, isSuggested ? action.label : null, last)
+      const { flow, git, deploys, own } = marksOf(known)
       const now = flow.now === null ? null : flowBadge(flow.now, 'now')
       const following = flow.next === null ? null : flowBadge(flow.next, 'next')
       const joined = flow.now !== null && flow.next !== null ? joinedStep(flow.now, flow.next) : null
-      const plan = issue === null ? planBadge(live.plan) : null
-      const isPrOpen = pr !== null && pr.state !== 'merged' && pr.state !== 'closed'
-      // Red CI already explains the block, so the PR counts as open.
-      const prState = pr !== null && pr.checks === 'fail' && pr.state === 'blocked' ? 'open' : (pr?.state ?? null)
-      const git: Shown[] = [
-        ...(pr === null || prState === null ? [] : [{ one: prPill(prState, pr.number, isPrOpen ? pr.checks : null), card: cardBody(prCard(pr, prState)) }]),
-        ...(view.branchHint === null ? [] : [{ one: branchPill(view.branchHint), card: cardBody(branchCard(view.branchHint, current.ticket)) }]),
-      ]
-      // A deployment belongs to the state of the code and therefore sits on the left with PR and CI.
-      // What the band reads itself takes precedence over Claude's report.
-      const deploys: Shown[] = deploy !== null ? [{ one: deployBadge(deploy), card: cardBody(deployCard(deploy)) }] : live.badges.filter(badge => badge.icon === 'deploy').map(badge => ({ one: deployPill(badge), card: cardBody(badgeCard(badge)) }))
-      const own: Shown[] = [...live.badges.filter(badge => badge.icon !== 'deploy').map(badge => ({ one: badgeSvg(badge), card: cardBody(badgeCard(badge)) })), ...(plan === null ? [] : [{ one: plan, card: cardBody(planCard(live.plan)) }])]
       // The Git state sits on the left with the icons so it does not move with the title length.
       const lead = [...git, ...deploys]
       const badges = own
@@ -1225,7 +1452,7 @@ export const register: Register = (on, options) => {
           ? null
           : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(ticketCard(current.ticket, null, url !== undefined))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
-        ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), badge.card)),
+        ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), cardBody(badge.card))),
       ].filter(item => item !== null)
       const hasLead = leadItems.length > 0
       const stepBody = cardBody(stepCard(flow, action?.prompt ?? ''))
@@ -1276,7 +1503,7 @@ export const register: Register = (on, options) => {
           )}
           {fit.badges === 0 ? null : (
             <Box key="badges" flexDirection="row" alignItems="center" columnGap={1} flexShrink={0} paddingLeft={hasLead && titleNode === null ? 1 : 0}>
-              {badges.slice(0, fit.badges).map((badge, index) => withCard(`badge-${index}`, draw(badge.one, `badge-${index}`, BADGE_HEIGHT), badge.card))}
+              {badges.slice(0, fit.badges).map((badge, index) => withCard(`badge-${index}`, draw(badge.one, `badge-${index}`, BADGE_HEIGHT), cardBody(badge.card)))}
             </Box>
           )}
           <Box key="spacer" flexGrow={1} minWidth={2} />
@@ -1307,6 +1534,34 @@ export const register: Register = (on, options) => {
             </Box>
           )}
         </Box>
+      )
+    }
+
+    if (e.surface === 'vscode' && 'Svg' in ui) {
+      const { flow, git, deploys, own, tasks } = marksOf(known)
+      const prTitle = current.ticket === null ? (pr?.title ?? '') : ''
+      lastLayout = `${e.surface}, ${e.props.bodyColumns} columns`
+      return drawBand(
+        ui,
+        {
+          ticket: current.ticket,
+          url,
+          issue,
+          ticketIcon: issue !== null || (current.ticket === null && (pr !== null || !parts.tickets)) ? null : { source: TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), alt: t().card.ticket, width: 16 },
+          title: issue?.title ?? (current.ticket === null ? prTitle || (view.isIdle ? t().command.noChange : parts.tickets ? t().band.noTicket : '') : ''),
+          titleHref: prTitle !== '' && pr !== null ? pr.url : null,
+          lead: [...tasks, ...git, ...deploys],
+          own,
+          flow,
+          prompt: action?.prompt ?? '',
+          hasIssues: parts.tickets,
+          columns: e.props.bodyColumns,
+        },
+        {
+          insert: () => toPrompt($, action?.prompt ?? ''),
+          openIssues: () => openIssues($),
+          openOverview: () => $.ui.open({ id: OVERVIEW, title: t().overview.title }),
+        },
       )
     }
 
@@ -1352,6 +1607,44 @@ export const register: Register = (on, options) => {
         <Box key="spacer" flexGrow={1} />
         {actionNode}
       </Box>
+    )
+  })
+
+  // Overview: the hover cards of the desktop app as a pane, opened from the band in VS Code.
+  on('ui.render', { component: 'Pane', requestId: OVERVIEW }, async ($, e) => {
+    const known = await situationOf($)
+    const { current, parts, issue, latest, commit, action } = known
+    // Redraws when the check mark after copying is due to go.
+    await read($, beatAtom)
+    const { flow, git, deploys, own, tasks } = marksOf(known)
+    const prompt = action?.prompt ?? ''
+    return drawOverview(
+      $.ui.resolve(e),
+      {
+        step: stepCard(flow, prompt),
+        insert: flow.next === null || prompt === '' ? null : flow.next.word,
+        preview: issue === null ? null : ticketPreview(issue, latest, Date.now()),
+        ticket: current.ticket !== null || parts.tickets ? noTicketCard(current.ticket) : null,
+        marks: [...tasks, ...git, ...deploys, ...own],
+        commit,
+        isCopied: commit !== null && copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS,
+      },
+      {
+        insert: () => toPrompt($, prompt),
+        copy: () => (commit === null ? undefined : copySha($, commit.sha)),
+        openTicket: isLinearTicket(current.ticket) ? () => openPanel($) : null,
+      },
+    )
+  })
+
+  // My tickets beside the chat; one click puts a ticket into the prompt.
+  on('ui.render', { component: 'Pane', requestId: ISSUES }, async ($, e) => {
+    const list = await read($, issuesAtom)
+    const { ticket } = await readProgress($)
+    return drawIssues(
+      $.ui.resolve(e),
+      { ...list, active: ticket, linkOf: id => ticketUrl(id) },
+      { take: row => take($, row), search: query => loadIssues($, query.trim()), reload: () => loadIssues($, list.query) },
     )
   })
 
@@ -1488,7 +1781,7 @@ export const register: Register = (on, options) => {
               </Box>
             </Box>
           )}
-          {progressNow.ticket === null ? null : (
+          {!isLinearTicket(progressNow.ticket) ? null : (
             <Button key="back" label={say.back(progressNow.ticket)} onPress={() => loadPanel($)} />
           )}
         </Box>

@@ -1,6 +1,6 @@
 {
   "name": "shipline",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work",
   "author": {
     "name": "Leon Hausdorf",
@@ -11,6 +11,8 @@
   "license": "Apache-2.0",
   "keywords": [
     "linear",
+    "youtrack",
+    "vscode",
     "github",
     "pull-request",
     "ci",
@@ -59,7 +61,7 @@
     "ticket_prefixes": {
       "type": "string",
       "title": "Other ticket prefixes",
-      "description": "Project keys from YouTrack, Jira or others, for example: SHOP, OPS. Only known prefixes count as tickets, so GPT-5 or UTF-8 do not.",
+      "description": "Project keys from Jira or others, for example: SHOP, OPS. A connected YouTrack needs none. Only known prefixes count as tickets, so GPT-5 or UTF-8 do not.",
       "default": ""
     },
     "ticket_url": {

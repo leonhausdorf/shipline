@@ -38,7 +38,12 @@ export const LINEAR_TEAMS = new Set<string>()
 const OTHER_PREFIXES = new Set<string>()
 /** Servers with unrecognizable names, such as claude.ai connectors: detected by their tools. */
 export const LINEAR_SERVERS = new Set<string>()
-const YOUTRACK_SERVERS = new Set<string>()
+export const YOUTRACK_SERVERS = new Set<string>()
+/** Project keys seen in YouTrack, each with the address its issues open at. */
+const YOUTRACK_PROJECTS = new Map<string, string>()
+/** Tickets seen in each system. While a team moves, INF can be a Linear team and a YouTrack project at once. */
+const SEEN_IN_LINEAR = new Set<string>()
+const SEEN_IN_YOUTRACK = new Set<string>()
 let journalTools: RegExp[] = []
 /** Custom keys also count in lowercase and without a hyphen ("shopweb43"). */
 let loose: RegExp | null = null
@@ -53,12 +58,39 @@ const prefixesOf = (value: unknown): string[] => listOf(value).map(one => one.to
 export function configure(options: Readonly<Record<string, unknown>>): { hasTeams: boolean; hasTickets: boolean; hasJournal: boolean } {
   LINEAR_TEAMS.clear()
   OTHER_PREFIXES.clear()
+  YOUTRACK_PROJECTS.clear()
+  SEEN_IN_LINEAR.clear()
+  SEEN_IN_YOUTRACK.clear()
   prefixesOf(options.linear_teams).forEach(key => LINEAR_TEAMS.add(key))
   prefixesOf(options.ticket_prefixes).forEach(key => OTHER_PREFIXES.add(key))
   loose = OTHER_PREFIXES.size === 0 ? null : new RegExp(String.raw`(?<![\p{L}\d])(${[...OTHER_PREFIXES].join('|')})[- ]?(\d{1,5})(?![\p{L}\d])`, 'iu')
   otherUrl = typeof options.ticket_url === 'string' && /^https:\/\/\S*\{id\}\S*$/.test(options.ticket_url.trim()) ? options.ticket_url.trim() : ''
   journalTools = listOf(options.notes_tools).map(name => new RegExp(`^${name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`))
   return { hasTeams: LINEAR_TEAMS.size > 0, hasTickets: LINEAR_TEAMS.size + OTHER_PREFIXES.size > 0, hasJournal: journalTools.length > 0 }
+}
+
+/** Remembers these issues and their projects as YouTrack's. */
+export function learnYouTrackIssues(issues: ReadonlyArray<{ id: string; url: string }>): void {
+  for (const { id, url } of issues) {
+    SEEN_IN_YOUTRACK.add(id)
+    YOUTRACK_PROJECTS.set(id.replace(/-\d+$/, ''), url.endsWith(id) ? url.slice(0, -id.length) : '')
+  }
+}
+
+/** Has Linear returned this ticket in this session? */
+export const isSeenInLinear = (ticket: string): boolean => SEEN_IN_LINEAR.has(ticket)
+
+export function learnLinearIssues(issues: ReadonlyArray<{ id: string }>): void {
+  issues.forEach(({ id }) => SEEN_IN_LINEAR.add(id))
+}
+
+/** A ticket of a project seen in YouTrack. If a Linear team has the same key, only tickets seen in YouTrack and not in Linear. */
+export function isYouTrackTicket(ticket: string | null): ticket is string {
+  const key = ticket?.match(/^([A-Z][A-Z0-9]{1,9})-\d+$/)?.[1]
+  if (ticket === null || key === undefined || !YOUTRACK_PROJECTS.has(key)) {
+    return false
+  }
+  return !LINEAR_TEAMS.has(key) || (SEEN_IN_YOUTRACK.has(ticket) && !SEEN_IN_LINEAR.has(ticket))
 }
 
 export function setWorkspace(url: string | undefined): void {
@@ -209,7 +241,7 @@ export function ticketIn(text: string, isCaseless = false): string | undefined {
   const source = isCaseless ? text.toUpperCase() : text
   for (const match of source.matchAll(GENERIC)) {
     const prefix = match[1] ?? ''
-    if (LINEAR_TEAMS.has(prefix) || OTHER_PREFIXES.has(prefix)) {
+    if (LINEAR_TEAMS.has(prefix) || OTHER_PREFIXES.has(prefix) || YOUTRACK_PROJECTS.has(prefix)) {
       return `${prefix}-${match[2] ?? ''}`
     }
   }
@@ -234,10 +266,11 @@ export function ticketInInput(input: Readonly<Record<string, unknown>>): string 
 export function ticketUrl(ticket: string, owner: string | null = null): string | undefined {
   const linear = ticket.match(/^([A-Z][A-Z0-9]{1,9})-\d+$/)
   if (linear?.[1] !== undefined) {
-    if (LINEAR_TEAMS.has(linear[1])) {
+    if (LINEAR_TEAMS.has(linear[1]) && !isYouTrackTicket(ticket)) {
       return workspace === '' ? undefined : `${workspace}/issue/${ticket}`
     }
-    return otherUrl === '' ? undefined : otherUrl.replace('{id}', ticket)
+    const base = YOUTRACK_PROJECTS.get(linear[1]) ?? ''
+    return otherUrl !== '' ? otherUrl.replace('{id}', ticket) : base === '' ? undefined : `${base}${ticket}`
   }
   const github = ticket.match(/^([\w.-]+)#(\d+)$/)
   if (github !== null && owner !== null) {
