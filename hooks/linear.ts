@@ -52,7 +52,9 @@ export function issueOf(payload: unknown): Issue {
   if (row.id === '' || row.title === '') {
     throw new Error(t().linear.noIssue)
   }
-  return { ...row, description: clean(raw.description), team: clean(raw.team), url: clean(raw.url) }
+  const assignee = raw.assignee as Raw | string | null | undefined
+  const name = clean(typeof assignee === 'string' ? assignee : assignee?.name)
+  return { ...row, description: clean(raw.description), team: clean(raw.team), url: clean(raw.url), assignee: name === '' ? null : name, updatedAt: clean(raw.updatedAt) }
 }
 
 export function issuesOf(payload: unknown): IssueRow[] {
@@ -126,6 +128,54 @@ export function teamsOf(payload: unknown): { keys: string[]; cursor: string | nu
 
 /** Workspace address from a ticket link. */
 export const workspaceOf = (url: string): string | undefined => url.match(/^https:\/\/linear\.app\/[^/]+/)?.[0]
+
+/**
+ * Markdown from Linear as one plain paragraph for a preview: headings and images drop out, lists become a series,
+ * links and mentions keep their text.
+ */
+export function plainText(markdown: string): string {
+  const inline = (line: string): string =>
+    line
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/<[a-z-]+\b[^>]*\blabel="([^"]*)"[^>]*\/?>/gi, '$1')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/^\s*(?:>+|>>>|\+\+\+)\s?/, '')
+      .trim()
+  const blocks: string[] = []
+  let list: string[] = []
+  const flush = (): void => {
+    if (list.length > 0) {
+      blocks.push(`${list.join(', ')}.`)
+      list = []
+    }
+  }
+  for (const raw of markdown.split('\n')) {
+    const item = raw.match(/^\s*(?:[-*+]|\d+[.)])\s+(.*)$/)
+    if (item !== null) {
+      const text = inline(item[1] ?? '').replace(/[.;,:]$/, '')
+      if (text !== '') list.push(text)
+      continue
+    }
+    flush()
+    if (/^\s*(#{1,6}\s|```|---\s*$|\|)/.test(raw)) continue
+    const text = inline(raw)
+    if (text !== '') blocks.push(text)
+  }
+  flush()
+  return blocks.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Like cut, but ends at a word so a preview never stops in the middle of one. */
+export function cutWords(text: string, length: number): string {
+  if (text.length <= length) {
+    return text
+  }
+  const head = text.slice(0, Math.max(0, length - 1))
+  const space = head.lastIndexOf(' ')
+  return `${(space > length * 0.6 ? head.slice(0, space) : head).replace(/[\s.,;:]+$/, '')}…`
+}
 
 export function cut(text: string, length: number): string {
   return text.length <= length ? text : `${text.slice(0, Math.max(0, length - 1)).trimEnd()}…`

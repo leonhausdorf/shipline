@@ -68,6 +68,12 @@ document.getElementById('bands').innerHTML = shown
 
 const box = el => el.getBoundingClientRect()
 const near = (a, b) => Math.abs(a - b) < 0.6
+/** Number of text lines in an element, independent of how far its box is stretched. */
+function lines(el) {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  return new Set([...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.top))).size
+}
 
 /** Shows one card above its anchor, as the app does. */
 function open(card) {
@@ -124,7 +130,8 @@ function measureCard(card, where, out) {
     const [value, kind] = head.children
     if (kind === undefined) continue
     if (box(value).right + RULE.tagGap > box(kind).left + 0.6) fault('15 px zwischen Wert und Art', `${(box(kind).left - box(value).right).toFixed(1)} px`)
-    if (box(kind).height > RULE.line + 0.6) fault('Art in einer Zeile', kind.textContent.trim())
+    // The box of the kind stretches with a two-line value, so count the lines of its text instead.
+    if (lines(kind) > 1) fault('Art in einer Zeile', kind.textContent.trim())
   }
 }
 
@@ -168,6 +175,16 @@ window.check = () => {
     .map(c => `<figure><figcaption>${esc(c.label)}</figcaption><div class="card open static">${c.html}<div class="cg"></div></div></figure>`)
     .join('')
   return out
+}
+
+/** Only the cards of the given anchors, for a review: without the grid, or with it. Returns how many. */
+window.focus = (anchors, grid) => {
+  const keys = anchors.split('|')
+  const picked = [...document.querySelectorAll('#cards figure')].filter(f => keys.some(k => f.querySelector('figcaption').textContent.endsWith(` · ${k}`)))
+  const host = document.getElementById('focus')
+  host.innerHTML = picked.map(f => f.outerHTML).join('')
+  if (!grid) host.querySelectorAll('.cg').forEach(g => g.remove())
+  return picked.length
 }
 
 /** For a look by hand: ?show=Ticket voll|title shows that card in the bands. */

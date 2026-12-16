@@ -26,3 +26,5 @@ button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-s
 #cards { display: flex; flex-wrap: wrap; gap: 20px 24px; align-items: flex-start; }
 figure { margin: 0; }
 figcaption { font-size: 12px; line-height: 16px; color: #888; margin-bottom: 6px; max-width: 316px; }
+#focus { display: flex; flex-wrap: wrap; gap: 20px 24px; align-items: flex-start; padding: 8px 0; }
+#focus:empty { display: none; }

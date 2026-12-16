@@ -308,7 +308,8 @@ export function cardSvg(path: string, fill: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="0 0 24 20"><g transform="translate(1 3) scale(1.1667)" ${marks(ink)}>${inked(path, ink)}</g></svg>`
 }
 const BRANCH_PATH = '<circle cx="3" cy="2.4" r="1.4"/><circle cx="3" cy="9.6" r="1.4"/><circle cx="9" cy="3.4" r="1.4"/><path d="M3 3.8v4.4M9 4.8c0 2-6 1.4-6 3.4"/>'
-export const cardIcon = (icon: 'ticket' | 'branch', tone: BadgeTone): string => cardSvg(icon === 'branch' ? BRANCH_PATH : ACTS.ticket.icon, TONE_FILL[tone])
+const CARD_PATH = { ticket: ACTS.ticket.icon, branch: BRANCH_PATH, docs: ACTS.docs.icon, note: ACTS.note.icon }
+export const cardIcon = (icon: keyof typeof CARD_PATH, tone: BadgeTone): string => cardSvg(CARD_PATH[icon], TONE_FILL[tone])
 export const ciIcon = (state: keyof typeof CI_MARK): string => cardSvg(CI_MARK[state].icon, CI_MARK[state].fill)
 export const badgeIcon = (badge: Badge): string => cardSvg(BADGE_PATH[badge.icon], TONE_FILL[badge.tone])
 export const flowIcon = (item: FlowItem): string => cardSvg(flowPath(item.icon), FLOW_FILL[item.tone])

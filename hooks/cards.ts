@@ -2,18 +2,19 @@
 // and explanation, separated by lines, and at the end what a click does.
 // Pure functions without $.
 
-import type { Badge, Deploy, IssueRow, PlanItem, PrState, PullRequest } from '../types'
+import type { Badge, Deploy, Issue, IssueComment, IssueRow, PlanItem, PrState, PullRequest } from '../types'
 import { badgeIcon, cardIcon, ciIcon, flowIcon, progressGlyph } from './badges'
 import type { Flow, FlowMark } from './flow'
 import { cardGlyph, priorityIcon, statusIcon } from './icons'
 import { t } from './i18n'
+import { cutWords, plainText, shortDate } from './linear'
 import { prIcon } from './pr-icons'
 
 export type Section = {
   /** Svg in the icon column, 24 x 20 px. */
   icon: string
-  /** The value, bold. */
-  title: string
+  /** The value, bold. Without it the section is only the explanation. */
+  title?: string
   /** What it is, to its right: "Status", "Pull Request". */
   tag: string
   /** What the value means. */
@@ -47,6 +48,29 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
   return {
     sections: [{ icon: cardIcon('ticket', 'neutral'), title: id, tag: say.ticket, text: title ?? say.thisChat }],
     ...(isLink ? { click: { text: say.opensTicket } } : {}),
+  }
+}
+
+/** Lengths of the preview at about 38 characters a line: two lines of title, three of description, two of comment. That keeps the card under 400 px. */
+const PREVIEW = { title: 80, description: 110, comment: 80 }
+
+/**
+ * Preview of a Linear ticket on its number and on its title: what it is, where it stands, what it is about,
+ * what happened last and what a click does. Empty parts drop out instead of showing a placeholder.
+ */
+export function ticketPreview(issue: Issue, comment: IssueComment | null, opens: 'panel' | 'browser'): Card {
+  const say = t().card
+  const facts = [issue.status, issue.priority === 0 ? null : say.priorities[issue.priority], issue.assignee ?? say.unassigned].filter(fact => fact !== null && fact !== '')
+  const description = cutWords(plainText(issue.description), PREVIEW.description)
+  const words = comment === null ? '' : cutWords(plainText(comment.body), PREVIEW.comment)
+  return {
+    sections: [
+      { icon: cardGlyph(statusIcon(issue)), title: cutWords(issue.title, PREVIEW.title), tag: issue.id, text: facts.join(' · ') },
+      ...(description === '' ? [] : [{ icon: cardIcon('docs', 'neutral'), tag: '', text: description }]),
+      ...(comment === null || words === '' ? [] : [{ icon: cardIcon('note', 'neutral'), title: comment.author, tag: shortDate(comment.at), text: words }]),
+    ],
+    click: opens === 'panel' ? { text: say.opensPanel, detail: say.panelActions } : { text: say.opensTicket },
+    ...(opens === 'panel' && issue.url !== '' ? { link: { href: issue.url, label: say.openInLinear } } : {}),
   }
 }
 

@@ -2,6 +2,7 @@
 //
 //   node dev/raster/run.mjs                 all cases
 //   node dev/raster/run.mjs "Ticket|PR"     only cases whose name contains one of the words
+//   RASTER_FOCUS="title|ticket-id" ...      also focus.png and focus-grid.png with only the cards of these anchors
 //
 // 1. Lets `claude plugin test` draw every case of cases.ts with the real plugin code.
 // 2. Draws the trees in a headless browser with the rules of the desktop app (page.js).
@@ -86,7 +87,7 @@ function page(data) {
   const js = readFileSync(join(HERE, 'page.js'), 'utf8')
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>shipline Raster</title><style>${css}</style></head>
 <body><h1>shipline · Raster</h1><p class="lead">Aus dem echten Plugin-Code gezeichnet (claude plugin test), dargestellt nach den Regeln der Desktop-App.</p>
-<h2>Band</h2><div id="bands"></div><h2>Karten mit Raster</h2><div id="cards"></div>
+<div id="focus"></div><h2>Band</h2><div id="bands"></div><h2>Karten mit Raster</h2><div id="cards"></div>
 <script>const DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${js}</script></body></html>`
 }
 
@@ -158,6 +159,12 @@ async function main() {
     const found = await evaluate('check()')
     await shot('#bands', 'bands.png')
     await shot('#cards', 'cards.png')
+    const focus = process.env.RASTER_FOCUS ?? ''
+    if (focus !== '' && (await evaluate(`focus(${JSON.stringify(focus)}, false)`)) > 0) {
+      await shot('#focus', 'focus.png')
+      await evaluate(`focus(${JSON.stringify(focus)}, true)`)
+      await shot('#focus', 'focus-grid.png')
+    }
     return found
   })
   const lines = findings.map(f => `${f.case} (${f.width} Spalten)${f.anchor ? `, Karte ${f.anchor.replace(/-card$/, '')}` : ''}: ${f.rule}. Gemessen: ${f.seen}`)

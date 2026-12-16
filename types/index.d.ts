@@ -49,9 +49,12 @@ export type Progress = {
 /** A Linear ticket as lists and the band show it. */
 export type IssueRow = { id: string; title: string; status: string; statusType: string; priority: number }
 
-export type Issue = IssueRow & { description: string; team: string; url: string }
+export type Issue = IssueRow & { description: string; team: string; url: string; assignee: string | null; updatedAt: string }
 
 export type IssueComment = { author: string; body: string; at: string }
+
+/** Newest comment of a ticket, read again only when the ticket changed. */
+export type Latest = { of: string; updatedAt: string; comment: IssueComment | null }
 
 /** What the ticket panel shows; the ticket data itself is in `issue`. */
 export type Panel = {
@@ -111,6 +114,7 @@ declare module 'claude-code' {
       progress: Progress
       hidden: boolean
       issue: Shaped<Issue | null>
+      latest: Shaped<Latest | null>
       panel: Shaped<Panel>
       live: Shaped<Live>
       deploy: Shaped<Deploy | null>

@@ -14,7 +14,7 @@ import type { Density, Parts, Tone, View, ViewStep } from './layout'
 import { BADGE_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
-import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, priorityCard, statusCard, stepCard, ticketCard, titleCard } from './cards'
+import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, priorityCard, statusCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card } from './cards'
 import { PR_COLOR, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
@@ -82,7 +82,8 @@ const NO_PANEL: Panel = {
   error: null,
   info: null,
 }
-const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-1' })
+const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-2' })
+const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-1' })
 const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-1' })
 const liveAtom = atom({ plugin: 'shipline', key: 'live' } as const, NO_LIVE, { shape: 'live-2' })
 const deployAtom = atom({ plugin: 'shipline', key: 'deploy' } as const, null, { shape: 'deploy-1' })
@@ -468,9 +469,24 @@ async function refreshIssue($: EngineInterface): Promise<void> {
       await learnWorkspace($, issue.url)
       await update($, issueAtom, () => issue)
       await update($, faultAtom, () => null)
+      await refreshLatest($, issue)
     }
   } catch (error) {
     await update($, faultAtom, () => messageOf(error))
+  }
+}
+
+/** Newest comment for the preview card. Read again only when the ticket changed since, a failure leaves it out. */
+async function refreshLatest($: EngineInterface, issue: Issue): Promise<void> {
+  const known = await read($, latestAtom)
+  if (known !== null && known.of === issue.id && known.updatedAt === issue.updatedAt && issue.updatedAt !== '') {
+    return
+  }
+  try {
+    const comment = commentsOf(await linear($, 'list_comments', { issueId: issue.id, limit: 20, orderBy: 'createdAt' }))[0] ?? null
+    await update($, latestAtom, () => ({ of: issue.id, updatedAt: issue.updatedAt, comment }))
+  } catch {
+    await update($, latestAtom, () => null)
   }
 }
 
@@ -861,6 +877,8 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button, Link } = ui
     const loaded = await read($, issueAtom)
     const issue = loaded !== null && loaded.id === current.ticket ? loaded : null
+    const latest = await read($, latestAtom)
+    const comment = issue !== null && latest !== null && latest.of === issue.id ? latest.comment : null
     const pr = current.pr
     const url = current.ticket === null ? undefined : ticketUrl(current.ticket, pr?.repo?.split('/')[0] ?? null)
 
@@ -932,22 +950,37 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
+      // What a click does and where the link goes belong together: one section, 8 px apart like a list.
+      const actions = (card: Card): RenderChildren[] => {
+        const click = card.click === undefined ? null : row(CLICK_ICON, t().card.click, [<Text>{card.click.text}</Text>, card.click.detail === undefined ? null : <Text dimColor>{card.click.detail}</Text>])
+        const link = card.link === undefined ? null : row(LINK_ICON, '', <Link href={card.link.href}><Text>{card.link.label}</Text></Link>)
+        if (click !== null && link !== null) {
+          return [
+            <Box flexDirection="column" rowGap={0.8}>
+              {click}
+              {link}
+            </Box>,
+          ]
+        }
+        return [click, link].filter(part => part !== null)
+      }
       const cardBody = (card: Card): RenderChildren => {
         const parts = [
           ...card.sections.map(part =>
             row(part.icon, '', [
-              <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-                <Text bold>{part.title}</Text>
-                <Box flexShrink={0}>
-                  <Text dimColor>{part.tag}</Text>
+              part.title === undefined ? null : (
+                <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+                  <Text bold>{part.title}</Text>
+                  <Box flexShrink={0}>
+                    <Text dimColor>{part.tag}</Text>
+                  </Box>
                 </Box>
-              </Box>,
+              ),
               part.text === undefined ? null : <Text dimColor>{part.text}</Text>,
             ]),
           ),
           card.plan === undefined ? null : planList(card.plan),
-          card.click === undefined ? null : row(CLICK_ICON, t().card.click, [<Text>{card.click.text}</Text>, card.click.detail === undefined ? null : <Text dimColor>{card.click.detail}</Text>]),
-          card.link === undefined ? null : row(LINK_ICON, '', <Link href={card.link.href}><Text>{card.link.label}</Text></Link>),
+          ...actions(card),
         ].filter(part => part !== null)
         return (
           <Box flexDirection="column" width={CARD_WIDTH / 7.5}>
@@ -1007,7 +1040,9 @@ export const register: Register = (on, options) => {
         issue !== null || (current.ticket === null && (pr !== null || !parts.tickets))
           ? null
           : withCard('ticket-icon', draw(small(TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), t().card.ticket), 'ticket-icon', 16), cardBody(noTicketCard(current.ticket))),
-        id === null || current.ticket === null ? null : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(ticketCard(current.ticket, issue?.title ?? null, url !== undefined))),
+        id === null || current.ticket === null
+          ? null
+          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(issue !== null ? ticketPreview(issue, comment, 'browser') : ticketCard(current.ticket, null, url !== undefined))),
         // The icon always keeps its size; the steps only appear next to it when there are any.
         issue === null ? null : withCard('status-icon', draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16), cardBody(statusCard(issue))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
@@ -1038,7 +1073,7 @@ export const register: Register = (on, options) => {
                   </Box>
                 </Box>
               </Box>,
-              cardBody(titleCard(current.ticket, issue?.title ?? null)),
+              cardBody(issue !== null ? ticketPreview(issue, comment, 'panel') : titleCard(current.ticket, null)),
             )}
             <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
           </Box>
