@@ -1,14 +1,14 @@
 {
   "name": "shipline",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work",
   "author": {
     "name": "Leon Hausdorf",
     "url": "https://github.com/leonhausdorf"
   },
-  "homepage": "https://github.com/leonhausdorf/shipline",
+  "homepage": "https://hausdorf.dev/plugins/shipline",
   "repository": "https://github.com/leonhausdorf/shipline",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "Apache-2.0",
   "keywords": [
     "linear",
     "github",

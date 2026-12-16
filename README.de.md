@@ -1,6 +1,6 @@
 # shipline
 
-[English](README.md) · **Deutsch**
+[English](README.md) · **Deutsch** · [Website](https://hausdorf.dev/plugins/shipline) · [Doku](https://docs.hausdorf.dev/de/shipline/install) · [Datenschutz](https://docs.hausdorf.dev/de/shipline/privacy)
 
 Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit steht und was bis zum Abschluss fehlt: Ticket, Pull Request, CI, Deployment und der nächste Schritt.
 
@@ -99,8 +99,10 @@ Fragen, Fehler und Ideen gern als [Issue](https://github.com/leonhausdorf/shipli
 
 ## Lizenz
 
-shipline ist kostenlos. Du darfst es privat und bei der Arbeit nutzen und für dich ändern. Nicht erlaubt ist, shipline oder eine eigene Fassung davon zu veröffentlichen, zu verkaufen oder weiterzugeben. Ausgenommen ist ein Fork auf GitHub, um hier eine Änderung vorzuschlagen. Verbindlich ist die [Lizenz](LICENSE) auf Englisch, sie beruht auf der PolyForm Internal Use License 1.0.0.
+shipline ist kostenlos und Open Source unter der [Apache License 2.0](LICENSE). Du darfst es nutzen, ändern, deine eigene Fassung veröffentlichen und sie verkaufen.
 
-Der Quelltext ist einsehbar, eine Open-Source-Lizenz ist das aber nicht. Einige Icons stammen aus Tabler Icons und Octicons und bleiben unter [ihrer eigenen Lizenz](THIRD_PARTY_NOTICES.md).
+Dafür nennst du das Original: Der Urhebervermerk und die Datei [`NOTICE`](NOTICE), die Leon Hausdorf als Urheber von shipline nennt, bleiben erhalten, und geänderte Dateien sind als geändert gekennzeichnet.
+
+Einige Icons stammen aus Tabler Icons und Octicons und bleiben unter [ihrer eigenen Lizenz](THIRD_PARTY_NOTICES.md).
 
 shipline ist ein unabhängiges Projekt und gehört nicht zu Anthropic, Linear oder GitHub.
