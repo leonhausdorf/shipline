@@ -77,6 +77,9 @@ export function learnYouTrackIssues(issues: ReadonlyArray<{ id: string; url: str
   }
 }
 
+/** Has Linear returned this ticket in this session? */
+export const isSeenInLinear = (ticket: string): boolean => SEEN_IN_LINEAR.has(ticket)
+
 export function learnLinearIssues(issues: ReadonlyArray<{ id: string }>): void {
   issues.forEach(({ id }) => SEEN_IN_LINEAR.add(id))
 }

@@ -22,6 +22,7 @@ const YOUTRACK = [
   // OPS is a Linear team too (testing.ts), as while moving from one system to the other.
   { id: 'OPS-1022', url: 'https://acme.youtrack.cloud/issue/OPS-1022', summary: 'Zentrale einrichten', resolvedAt: null, customFields: { State: 'Offen', Priority: 'Normal' } },
 ]
+const YOUTRACK_TOOLS = ['search_issues', 'get_issue_fields_schema', 'log_work'].map(name => ({ name: `mcp__youtrack__${name}`, description: '', mcp: true }))
 /** Open, but not mine: only a search for its number finds it. */
 const NOT_MINE = { ...YOUTRACK[2]!, id: 'OPS-900', url: 'https://acme.youtrack.cloud/issue/OPS-900', summary: 'Firewall prüfen' }
 const SHA = '259fdb9aa7ce2f2e5f1f0f3c9e0f7a4b1c2d3e4f'
@@ -29,11 +30,11 @@ const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 
 const PANE = { title: '', isFocused: false, bodyColumns: 50, placement: 'inline', scroll: { offset: 0, bodyRows: 20 }, view: {} }
 
 const settle = async (): Promise<void> => {
-  for (let i = 0; i < 400; i++) await Promise.resolve()
+  for (let i = 0; i < 1000; i++) await Promise.resolve()
 }
 
 /** Engine with Linear, git and gh as mocks; notes what reaches prompt, panes and clipboard. */
-function engine(on: any): { filled: string[]; opened: string[]; copied: string[] } {
+function engine(on: any, linear: { isDown: boolean } = { isDown: false }): { filled: string[]; opened: string[]; copied: string[] } {
   const seen = { filled: [] as string[], opened: [] as string[], copied: [] as string[] }
   on('mcp.call', (_: unknown, e: any) => {
     if (e.server === 'youtrack') {
@@ -42,8 +43,9 @@ function engine(on: any): { filled: string[]; opened: string[]; copied: string[]
       return { value: { content: [{ type: 'text', text: JSON.stringify({ issuesPage, hasNextPage: false }) }], isError: false } }
     }
     if (e.server !== 'claude.ai Linear') return { deny: `no connected MCP tool "${e.tool}" on a server named "${e.server}"` }
-    if (e.tool === 'get_issue' && String(e.args?.id).startsWith('OPS-')) {
-      return { value: { content: [{ type: 'text', text: '{"error":"invalid_request","message":"Could not find referenced Issue."}' }], isError: true } }
+    // The wording is made up on purpose: nothing may depend on it.
+    if (linear.isDown || (e.tool === 'get_issue' && String(e.args?.id).startsWith('OPS-'))) {
+      return { value: { content: [{ type: 'text', text: 'Nope' }], isError: true } }
     }
     const answers: Record<string, unknown> = {
       get_issue: ISSUE,
@@ -132,7 +134,7 @@ describe('VS Code', () => {
 
   test('issues and the active ticket also come from YouTrack', GERMAN, async ($, on) => {
     const seen = engine(on)
-    on('tool.list', () => ({ value: ['search_issues', 'get_issue_fields_schema', 'log_work'].map(name => ({ name: `mcp__youtrack__${name}` })) }) as never)
+    on('tool.list', () => ({ value: YOUTRACK_TOOLS }) as never)
     on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as never)
     await $.prompt.submit({ text: 'Bitte INF-7 ansehen' } as never)
     await settle()
@@ -161,6 +163,58 @@ describe('VS Code', () => {
       for (const part of [title, `https://acme.youtrack.cloud/issue/${id}`]) expect(drawn).toContain(part)
       await ui.unmount()
     }
+  })
+
+  test('while Linear is down, a ticket of a shared key is not taken from YouTrack', GERMAN, async ($, on) => {
+    const linear = { isDown: false }
+    engine(on, linear)
+    on('tool.list', () => ({ value: YOUTRACK_TOOLS }) as never)
+    on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as never)
+    await $.prompt.submit({ text: 'Hallo' } as never)
+    await settle()
+    linear.isDown = true
+    await $.prompt.submit({ text: 'Bitte OPS-900 ansehen' } as never)
+    await settle()
+    const ui = await band($)
+    const drawn = JSON.stringify(await ui.drawn())
+    expect(drawn).toContain('OPS-900')
+    expect(drawn).not.toContain('Firewall prüfen')
+    await ui.unmount()
+  })
+
+  test('Issues leaves an open ticket panel and its search alone', GERMAN, async ($, on) => {
+    engine(on)
+    await work($)
+    const props = { component: 'Pane', requestId: 'shipline-ticket', props: PANE }
+    await $.command.run({ command: 'ticket', args: 'ABC-12' } as never)
+    await settle()
+    const panel = await $.ui.mount({ plugin: 'shipline', surface: 'vscode', ...props } as never)
+    const before = JSON.stringify(await panel.drawn()).replace(/"handle":\d+/g, '')
+    expect(before).toContain('Index fehlt')
+    const ui = await band($)
+    await ui.press({ key: 'issues' })
+    await ui.unmount()
+    await settle()
+    expect(JSON.stringify(await panel.drawn()).replace(/"handle":\d+/g, '')).toBe(before)
+    await panel.unmount()
+  })
+
+  test('without YouTrack the tools are not listed again at every message', GERMAN, async ($, on) => {
+    engine(on)
+    let lists = 0
+    on('tool.list', () => {
+      lists += 1
+      return { value: ['save_issue', 'list_issue_statuses'].map(name => ({ name: `${LIN}__${name}`, description: '', mcp: true })) } as never
+    })
+    on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as never)
+    await $.prompt.submit({ text: 'eins' } as never)
+    await settle()
+    const known = lists
+    for (const text of ['zwei', 'drei', 'vier']) {
+      await $.prompt.submit({ text } as never)
+      await settle()
+    }
+    expect(lists).toBe(known)
   })
 
   test('band shows ticket, PR and next step, only with what VS Code draws', GERMAN, async ($, on) => {

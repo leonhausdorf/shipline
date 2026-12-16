@@ -92,8 +92,6 @@ export type Panel = {
   statuses: string[]
   /** Picker list; null: not loaded yet. */
   rows: IssueRow[] | null
-  /** There are more tickets than `rows` holds. */
-  hasMore: boolean
   query: string
   /** Prefilled or unsent comment. */
   draft: string
@@ -102,6 +100,17 @@ export type Panel = {
   busy: string | null
   error: string | null
   info: string | null
+}
+
+/** The list in the Issues pane, with a search of its own. */
+export type IssueList = {
+  /** null: not loaded yet. */
+  rows: IssueRow[] | null
+  /** There are more tickets than `rows` holds. */
+  hasMore: boolean
+  query: string
+  busy: string | null
+  error: string | null
 }
 
 export type BadgeIcon =
@@ -146,6 +155,7 @@ declare module 'claude-code' {
       /** The checked-out commit with its address on the Git host, for the preview's footer. */
       commit: Shaped<{ sha: string; short: string; url: string | null; host: string | null } | null>
       panel: Shaped<Panel>
+      issues: Shaped<IssueList>
       live: Shaped<Live>
       deploy: Shaped<Deploy | null>
       last: Shaped<Last | null>

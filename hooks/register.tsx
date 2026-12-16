@@ -8,7 +8,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 
-import type { Deploy, Issue, IssueRow, Panel, Last, PrState, Progress } from '../types'
+import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { densityFor, titleRoom, viewOf } from './layout'
 import type { Density, Parts, Tone, View, ViewStep } from './layout'
 import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
@@ -54,6 +54,7 @@ import {
   ghIssueIn,
   isBaseBranch,
   isLinear,
+  isSeenInLinear,
   isTicketTool,
   isYouTrackTicket,
   kindsOf,
@@ -85,7 +86,6 @@ const NO_PANEL: Panel = {
   children: [],
   statuses: [],
   rows: null,
-  hasMore: false,
   query: '',
   draft: '',
   draftNo: 0,
@@ -96,7 +96,9 @@ const NO_PANEL: Panel = {
 const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-3' })
 const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-2' })
 const commitAtom = atom({ plugin: 'shipline', key: 'commit' } as const, null, { shape: 'commit-1' })
-const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-2' })
+const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-1' })
+const NO_ISSUES: IssueList = { rows: null, hasMore: false, query: '', busy: null, error: null }
+const issuesAtom = atom({ plugin: 'shipline', key: 'issues' } as const, NO_ISSUES, { shape: 'issues-1' })
 const liveAtom = atom({ plugin: 'shipline', key: 'live' } as const, NO_LIVE, { shape: 'live-2' })
 const deployAtom = atom({ plugin: 'shipline', key: 'deploy' } as const, null, { shape: 'deploy-1' })
 /** The last activity and its outcome. */
@@ -586,6 +588,11 @@ async function refreshYouTrackIssue($: EngineInterface, ticket: string): Promise
   }
 }
 
+/** After a failed read: is the ticket missing, or is Linear down? It is missing if Linear never returned it but answers another call. */
+async function isMissingInLinear($: EngineInterface, ticket: string): Promise<boolean> {
+  return !isSeenInLinear(ticket) && (await linear($, 'list_teams', { limit: 1 }).then(() => true, () => false))
+}
+
 /** Loads the active ticket. An error shows in `/shipline` and in the panel, the band stays quiet. */
 async function refreshIssue($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
@@ -608,8 +615,8 @@ async function refreshIssue($: EngineInterface): Promise<void> {
       await refreshLatest($, issue)
     }
   } catch (error) {
-    // The key can belong to both systems; only a ticket Linear does not have is looked up in YouTrack.
-    if (YOUTRACK_SERVERS.size > 0 && /could not find|not found/i.test(String(error)) && (await refreshYouTrackIssue($, ticket))) {
+    // The key can belong to both systems: a ticket Linear does not have is looked up in YouTrack.
+    if (YOUTRACK_SERVERS.size > 0 && (await isMissingInLinear($, ticket)) && (await refreshYouTrackIssue($, ticket))) {
       return
     }
     await update($, faultAtom, () => messageOf(error))
@@ -761,21 +768,33 @@ async function fetchRows($: EngineInterface, query: string): Promise<{ rows: Iss
 async function loadRows($: EngineInterface, query: string): Promise<void> {
   await setPanel($, { mode: 'pick', query, busy: t().panel.loadingTickets, error: null, info: null })
   try {
-    const found = await fetchRows($, query)
+    const { rows } = await fetchRows($, query)
     if ((await read($, panelAtom)).query === query) {
-      await setPanel($, { ...found, busy: null })
+      await setPanel($, { rows, busy: null })
     }
   } catch (error) {
     await setPanel($, { busy: null, error: messageOf(error) })
   }
 }
 
-/** Reads the shown list again without a loading line. A failure keeps the old list. */
-async function refreshRows($: EngineInterface): Promise<void> {
-  const { query } = await read($, panelAtom)
+/** Fills the Issues pane. It has its own list and search, so an open ticket panel stays as it is. */
+async function loadIssues($: EngineInterface, query: string): Promise<void> {
+  await update($, issuesAtom, current => ({ ...current, query, busy: t().panel.loadingTickets, error: null }))
+  const finish = (part: Partial<IssueList>): Promise<unknown> =>
+    update($, issuesAtom, current => (current.query === query ? { ...current, ...part, busy: null } : current))
+  try {
+    await finish(await fetchRows($, query))
+  } catch (error) {
+    await finish({ error: messageOf(error) })
+  }
+}
+
+/** Reads the Issues pane's list again without a loading line. A failure keeps the old list. */
+async function refreshIssues($: EngineInterface): Promise<void> {
+  const { query } = await read($, issuesAtom)
   try {
     const found = await fetchRows($, query)
-    await update($, panelAtom, current => (current.query === query ? { ...current, ...found } : current))
+    await update($, issuesAtom, current => (current.query === query ? { ...current, ...found } : current))
   } catch {
     // The next round tries again.
   }
@@ -793,7 +812,7 @@ function followIssues($: EngineInterface): void {
     isFollowing = false
     void isIssuesOpen($).then(async isOpen => {
       if (isOpen) {
-        await refreshRows($)
+        await refreshIssues($)
         followIssues($)
       }
     }).catch(() => undefined)
@@ -810,7 +829,7 @@ async function isIssuesOpen($: EngineInterface): Promise<boolean> {
 
 async function openIssues($: EngineInterface): Promise<void> {
   await $.ui.open({ id: ISSUES, title: t().issues.title })
-  await loadRows($, '')
+  await loadIssues($, '')
   followIssues($)
 }
 
@@ -1060,7 +1079,7 @@ export const register: Register = (on, options) => {
       await update($, lastAtom, current => (current !== null && current.kind === null ? null : current))
     }
     later($, true)
-    if (LINEAR_SERVERS.size === 0 || !areTeamsKnown || !areProjectsKnown) {
+    if (LINEAR_SERVERS.size === 0 || (!hasTeams && !areTeamsKnown) || (YOUTRACK_SERVERS.size > 0 && !areProjectsKnown)) {
       // Connectors often connect only after startup.
       connect($)
     }
@@ -1197,7 +1216,7 @@ export const register: Register = (on, options) => {
     }
     later($, true)
     beat($)
-    void isIssuesOpen($).then(isOpen => (isOpen ? refreshRows($) : undefined)).catch(() => undefined)
+    void isIssuesOpen($).then(isOpen => (isOpen ? refreshIssues($) : undefined)).catch(() => undefined)
     return done
   })
 
@@ -1621,12 +1640,12 @@ export const register: Register = (on, options) => {
 
   // My tickets beside the chat; one click puts a ticket into the prompt.
   on('ui.render', { component: 'Pane', requestId: ISSUES }, async ($, e) => {
-    const panel = await read($, panelAtom)
+    const list = await read($, issuesAtom)
     const { ticket } = await readProgress($)
     return drawIssues(
       $.ui.resolve(e),
-      { rows: panel.rows, hasMore: panel.hasMore, query: panel.query, busy: panel.busy, error: panel.error, active: ticket, linkOf: id => ticketUrl(id) },
-      { take: row => take($, row), search: query => loadRows($, query.trim()), reload: () => loadRows($, panel.query) },
+      { ...list, active: ticket, linkOf: id => ticketUrl(id) },
+      { take: row => take($, row), search: query => loadIssues($, query.trim()), reload: () => loadIssues($, list.query) },
     )
   })
 

@@ -144,7 +144,7 @@ export function drawIssues(ui: Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Bu
     const url = model.linkOf(row.id)
     const id = <Text bold={row.id === model.active}>{row.id}</Text>
     return (
-      <Box key={`row-${row.id}`} flexDirection="row" alignItems="center" columnGap={1}>
+      <Box key={`row-${row.id}`} flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1}>
         <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
           <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
             {icon(statusIcon(row), `${say.card.status}: ${row.status}`)}
