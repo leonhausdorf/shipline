@@ -127,7 +127,7 @@ Um ein Release zu wiederholen oder ohne Änderungen auszuprobieren, den Workflow
 
 ## Hilfe und Mitmachen
 
-Fragen, Fehler und Ideen gern als [Issue](https://github.com/leonhausdorf/shipline/issues). Sicherheitslücken bitte vertraulich melden, wie in [SECURITY.md](SECURITY.md) beschrieben. shipline ist kostenlos und wird von Leon Hausdorf gepflegt.
+Fragen, Fehler und Ideen gern als [Issue](https://github.com/leonhausdorf/shipline/issues). Pull Requests folgen [CONTRIBUTING.md](CONTRIBUTING.md): auf Englisch, mit Issue, ohne KI-Attribution, mit Review vor dem Merge. Sicherheitslücken bitte vertraulich melden, wie in [SECURITY.md](SECURITY.md) beschrieben. shipline ist kostenlos und wird von Leon Hausdorf gepflegt.
 
 ## Lizenz
 

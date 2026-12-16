@@ -1,0 +1,50 @@
+# Contributing to shipline
+
+These rules make every change traceable and reviewed the same way, no matter who writes it. A pull request that does not follow them gets "Request changes" with a pointer to the rule.
+
+## Language
+
+English everywhere on GitHub: issues, pull request titles and descriptions, review comments, commit messages and code comments. Everyone involved should be able to follow what happens. Only the interface texts in [`hooks/locales`](hooks/locales) stay in their languages.
+
+## Every change has an issue
+
+- Work is planned in Linear, team shipline (SHIP). Team members put the SHIP number at the start of the pull request title: `SHIP-12: Add YouTrack as a ticket source`.
+- Outside contributors open a GitHub issue first and link it in the pull request description (`Refs #12`). Small fixes such as typos may skip the issue.
+- Larger changes and new features: agree on the direction in the issue before writing code.
+- One concern per pull request. No unrelated cleanup, renames or reformatting.
+
+A ticket at the start of a merged title counts as finished and goes into the next release (see [Releasing](README.md#releasing)). If a pull request only does part of an issue, split the issue.
+
+## Authorship
+
+- Author and committer are real people with their own Git identity.
+- No AI attribution: no `Co-Authored-By` lines for AI tools and no "Generated with …" in commits, titles or descriptions. Whatever tools helped, you are responsible for every line you submit.
+
+## Pull requests
+
+- Fill in the template: what and why, how you tested it, what you did not test.
+- Claims come with evidence: "tests pass" names the command and its result.
+- Pull requests are squash-merged. The title becomes the commit title on `main`, so write it as one: imperative, specific, under about 70 characters.
+- Push fixes after a review as new commits. Do not force-push over a review in progress.
+
+## Checks
+
+- `claude plugin validate .` and `claude plugin test .` pass. CI runs them on Linux, Windows and macOS and must be green.
+- The **Rules** check verifies the title or issue link and the absence of AI attribution.
+- When behavior changes, tests change with it.
+- When the drawing changes (band, cards, [`hooks/vscode.tsx`](hooks/vscode.tsx)), `node dev/raster/run.mjs` reports no findings, and the description says which surfaces and themes you looked at: desktop app, VS Code, terminal, light and dark.
+
+## Changelog and versions
+
+- A change users will notice gets one line under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md).
+- Leave `version` in `.claude-plugin/plugin.json` alone. The maintainer sets it when releasing.
+
+## Review and merge
+
+- Every pull request needs green checks and an approving review from the code owner ([`CODEOWNERS`](.github/CODEOWNERS)). Open review threads must be resolved.
+- The maintainer merges.
+- Review comments are answered in the pull request, not in private messages, so the decision stays visible.
+
+## License and security
+
+Your contribution is licensed under the [Apache License 2.0](LICENSE), like the rest of shipline. Report security problems privately, as described in [SECURITY.md](SECURITY.md).

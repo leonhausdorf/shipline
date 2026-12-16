@@ -1,0 +1,42 @@
+# Checks the contribution rules that a machine can check (CONTRIBUTING.md).
+name: Rules
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  rules:
+    # Dependabot names no issue; its updates are reviewed like any other pull request.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Title, issue and authorship
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          failed=0
+          if ! printf '%s' "$TITLE" | grep -Eq '^SHIP-[0-9]+: .+' && ! printf '%s' "$BODY" | grep -Eiq '\b(refs|fixes|closes|resolves) #[0-9]+'; then
+            echo "::error::Start the title with the SHIP number (\"SHIP-12: …\") or link the issue in the description (\"Refs #12\"). See CONTRIBUTING.md."
+            failed=1
+          fi
+          ai='co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|cursor|gemini|devin)|generated (with|by) \[?(claude|copilot|chatgpt|cursor|gemini|devin)'
+          if printf '%s\n%s' "$TITLE" "$BODY" | grep -Eiq "$ai"; then
+            echo "::error::Remove the AI attribution from the title or description. See CONTRIBUTING.md."
+            failed=1
+          fi
+          # The list of a pull request's commits drops trailers such as Co-Authored-By, so each commit is read on its own.
+          messages="$(gh api "repos/$REPO/pulls/$PR/commits" --paginate --jq '.[].sha' | while read -r sha; do gh api "repos/$REPO/commits/$sha" --jq '.commit.message'; done)"
+          if printf '%s' "$messages" | grep -Eiq "$ai"; then
+            echo "::error::A commit carries AI attribution (Co-Authored-By or \"Generated with\"). Reword the commits. See CONTRIBUTING.md."
+            failed=1
+          fi
+          exit "$failed"

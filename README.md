@@ -127,7 +127,7 @@ To retry a release or try it without changing anything, run the workflow **Relea
 
 ## Help and contributions
 
-Questions, bugs and ideas are welcome as [issues](https://github.com/leonhausdorf/shipline/issues). Please report security problems privately, as described in [SECURITY.md](SECURITY.md). shipline is free and maintained by Leon Hausdorf.
+Questions, bugs and ideas are welcome as [issues](https://github.com/leonhausdorf/shipline/issues). Pull requests follow [CONTRIBUTING.md](CONTRIBUTING.md): in English, with an issue, without AI attribution, reviewed before merge. Please report security problems privately, as described in [SECURITY.md](SECURITY.md). shipline is free and maintained by Leon Hausdorf.
 
 ## License
 
