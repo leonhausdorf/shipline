@@ -1,0 +1,28 @@
+/* Frame of the desktop app (dark), read from the app bundle in December 2026. */
+* { box-sizing: border-box; }
+:root { --dim: #ffffff91; }
+body { background: #1a1a1a; color: #fff; font: 14px/20px "Segoe UI", system-ui, sans-serif; margin: 24px; width: 1300px; }
+h1 { font-size: 18px; line-height: 24px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 28px 0 8px; color: #ccc; }
+h3 { font-size: 12px; line-height: 16px; font-weight: 400; color: #888; margin: 16px 0 4px; }
+.lead { color: #888; margin: 0 0 8px; }
+#bands { padding-top: 8px; }
+.band { background: #262626; border-radius: 10px; height: 40px; padding: 0 10px; display: flex; align-items: center; position: relative; }
+.host { flex: 1; min-width: 0; contain: paint; }
+.svg { display: block; flex: none; line-height: 0; }
+.svg svg { display: block; }
+.x { display: flex; }
+a { color: #fff; text-decoration: none; }
+button { font: inherit; color: #fff; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; max-width: 100%; min-width: 0; border: 0; background: none; white-space: nowrap; height: 28px; padding: 4px 10px; border-radius: 8px; margin-block: -4px; }
+button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.t { min-width: 0; }
+.card { display: none; position: fixed; z-index: 10; width: max-content; max-width: 360px; padding: 10px 14px; background: #303030; color: #fff; border-radius: 12px; box-shadow: 0 0 0 1px #ffffff1f, 0 8px 24px #00000052, 0 2px 6px #0003; white-space: pre-wrap; overflow-wrap: break-word; }
+.card.open { display: flex; }
+.card.static { position: relative; }
+/* Grid: red edges of the text area, yellow line at 24 px (icon column), blue every 4 px. */
+.cg { position: absolute; inset: 10px 14px; pointer-events: none; background: linear-gradient(#ff3b30, #ff3b30) 0 0 / 1px 100% no-repeat, linear-gradient(#ffd60a, #ffd60a) 24px 0 / 1px 100% no-repeat, linear-gradient(#ff3b30, #ff3b30) 100% 0 / 1px 100% no-repeat, repeating-linear-gradient(#00d5ff40 0 1px, transparent 1px 4px); }
+/* Band: red centre line, blue cap height, white 8 px columns. */
+.g { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#ff3b3099, #ff3b3099) 0 19.5px / 100% 1px no-repeat, linear-gradient(#00d5ff80, #00d5ff80) 0 10.5px / 100% 1px no-repeat, linear-gradient(#00d5ff80, #00d5ff80) 0 28.5px / 100% 1px no-repeat, repeating-linear-gradient(90deg, #ffffff1c 0 1px, transparent 1px 8px) 10px 0; }
+#cards { display: flex; flex-wrap: wrap; gap: 20px 24px; align-items: flex-start; }
+figure { margin: 0; }
+figcaption { font-size: 12px; line-height: 16px; color: #888; margin-bottom: 6px; max-width: 316px; }

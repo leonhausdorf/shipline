@@ -111,6 +111,10 @@ claude plugin validate .
 claude plugin test .
 ```
 
+### Raster check
+
+`node dev/raster/run.mjs` draws the band and every card from the real plugin code (through `claude plugin test`), shows them in a headless Chrome, Edge or Chromium with the rules of the desktop app and measures each card against the grid: 288 px wide, 24 px icon column, 20 px lines, 4 and 8 px gaps, 25 px dividers. Images and findings land in `dev/raster/out`. In Claude Code the same check runs as a Stop hook (`.claude/settings.json`) whenever the drawing code changed.
+
 All texts live in [`hooks/locales`](hooks/locales). To add a language, copy `en.ts`, translate it and register it in [`hooks/i18n.ts`](hooks/i18n.ts). The type checker reports missing texts.
 
 ### Releasing

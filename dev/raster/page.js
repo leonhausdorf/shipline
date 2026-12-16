@@ -1,0 +1,183 @@
+// Runs in the headless browser: draws the trees from `claude plugin test` with the rules of the desktop app
+// and measures every card against the grid of shipline. Values of the app (units, card frame) were read from
+// the app bundle in December 2026: horizontally 7.5 px per column, vertically 10 px per row.
+
+/* global DATA */
+const X = 7.5
+const Y = 10
+const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', success: '#3fb950', text: '#fff' }
+
+// The grid of all cards, as in hooks/register.tsx.
+const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
+
+const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+function draw(node, inCard) {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return esc(node)
+  if (Array.isArray(node)) return node.map(child => draw(child, inCard)).join('')
+  const p = node.props ?? {}
+  const kids = node.children ?? []
+  switch (node.type) {
+    case 'Svg':
+      return `<span class="svg" style="width:${p.width}px;height:${p.height}px">${p.source}</span>`
+    case 'Link':
+      return `<a href="#">${draw(kids, inCard)}</a>`
+    case 'Button':
+      return `<button>${kids.length ? `<span>${draw(kids, inCard)}</span>` : `<span>${esc(p.label ?? '')}</span>`}</button>`
+    case 'Text': {
+      let style = p.color ? `color:${COLORS[p.color] ?? p.color};` : ''
+      if (p.dimColor) style += 'color:var(--dim);'
+      if (p.bold) style += 'font-weight:600;'
+      if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
+      return `<span class="t" style="${style}">${draw(kids, inCard)}</span>`
+    }
+    case 'Box': {
+      const hover = node.hover ?? p.hover ?? {}
+      if (p.position === 'absolute' && p.display === 'none' && hover.display === 'flex') {
+        return `<div class="card" style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
+      }
+      let s = `display:${p.display === 'none' ? 'none' : 'flex'};flex-direction:${p.flexDirection ?? 'row'};`
+      for (const [css, key] of [['align-items', 'alignItems'], ['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['overflow', 'overflow'], ['justify-content', 'justifyContent']]) {
+        if (key in p) s += `${css}:${p[key]};`
+      }
+      if ('rowGap' in p) s += `row-gap:${p.rowGap * Y}px;`
+      if ('columnGap' in p) s += `column-gap:${p.columnGap * X}px;`
+      if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
+      if (p.width === '100%') s += 'width:100%;'
+      if (typeof p.width === 'number') s += `width:${p.width * X}px;`
+      if ('minWidth' in p) s += `min-width:${p.minWidth * X}px;`
+      for (const kind of ['padding', 'margin']) {
+        for (const [side, axis, unit] of [['Left', 'X', X], ['Right', 'X', X], ['Top', 'Y', Y], ['Bottom', 'Y', Y]]) {
+          const value = p[kind + side] ?? p[kind + axis] ?? 0
+          if (value) s += `${kind}-${side.toLowerCase()}:${value * unit}px;`
+        }
+      }
+      const key = p.key ?? node.key ?? ''
+      return `<div class="x" data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
+    }
+    default:
+      return draw(kids, inCard)
+  }
+}
+
+const shown = DATA.filter(one => one.tree !== null)
+document.getElementById('bands').innerHTML = shown
+  .map((one, i) => `<section><h3>${esc(one.name)} · ${one.bodyColumns} Spalten</h3><div class="band" data-i="${i}" style="width:${Math.round(one.bodyColumns * 7.65) + 20}px"><div class="host">${draw(one.tree, false)}</div><div class="g"></div></div></section>`)
+  .join('')
+
+const box = el => el.getBoundingClientRect()
+const near = (a, b) => Math.abs(a - b) < 0.6
+
+/** Shows one card above its anchor, as the app does. */
+function open(card) {
+  card.classList.add('open')
+  const anchor = box(card.parentElement)
+  const own = box(card)
+  card.style.top = `${anchor.top - RULE.above - own.height}px`
+  card.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - own.width - 8))}px`
+}
+
+function measureCard(card, where, out) {
+  const fault = (rule, seen) => out.push({ ...where, rule, seen })
+  const body = card.firstElementChild
+  if (body === null) return fault('Karte ohne Inhalt', '')
+  const b = box(body)
+  if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
+  if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
+  for (const el of body.querySelectorAll('*')) {
+    const r = box(el)
+    if (r.width === 0 && r.height === 0) continue
+    if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
+    if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))
+  }
+  // Rows: icon column 24 x 20 flush left, text starts at 24 px, every text line 20 px.
+  for (const row of body.querySelectorAll(':scope > .x, :scope > .x > .x')) {
+    const [first, second] = row.children
+    const icon = first?.querySelector(':scope > .svg') ?? (first?.classList.contains('svg') ? first : null)
+    if (icon === null || second === undefined) continue
+    const ri = box(icon)
+    if (!near(ri.width, RULE.icon[0]) || !near(ri.height, RULE.icon[1])) fault('Icon-Spalte 24 × 20 px', `${ri.width} × ${ri.height}`)
+    if (!near(ri.left, b.left)) fault('Icon bündig links', `${(ri.left - b.left).toFixed(1)} px eingerückt`)
+    if (!near(box(second).left, b.left + RULE.icon[0])) fault('Text beginnt bei 24 px', `${(box(second).left - b.left).toFixed(1)} px`)
+    if (!near(ri.top, box(row).top)) fault('Icon oben bündig mit der ersten Zeile', `${(ri.top - box(row).top).toFixed(1)} px`)
+  }
+  for (const text of body.querySelectorAll('.t')) {
+    // Inside a link the text is inline; then the line box of the link counts.
+    const h = box(getComputedStyle(text).display === 'inline' ? text.parentElement : text).height
+    if (h > 0 && Math.abs(h / RULE.line - Math.round(h / RULE.line)) > 0.03) fault('Zeilenhöhe 20 px', `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
+  }
+  // Gaps between stacked siblings: 0, 4 or 8 px; dividers 25 px.
+  for (const column of [body, ...body.querySelectorAll('.x')]) {
+    if (getComputedStyle(column).flexDirection !== 'column') continue
+    const items = [...column.children].filter(el => box(el).height > 0)
+    for (let i = 1; i < items.length; i++) {
+      const gap = box(items[i]).top - box(items[i - 1]).bottom
+      if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+    }
+  }
+  for (const divider of body.querySelectorAll(':scope > .svg')) {
+    if (!near(box(divider).height, RULE.divider)) fault('Trennlinie 25 px', `${box(divider).height} px`)
+  }
+  // Heading: value left, kind right, at least 15 px apart, both on one line.
+  for (const head of body.querySelectorAll('.x[style*="space-between"]')) {
+    const [value, kind] = head.children
+    if (kind === undefined) continue
+    if (box(value).right + RULE.tagGap > box(kind).left + 0.6) fault('15 px zwischen Wert und Art', `${(box(kind).left - box(value).right).toFixed(1)} px`)
+    if (box(kind).height > RULE.line + 0.6) fault('Art in einer Zeile', kind.textContent.trim())
+  }
+}
+
+function measureBand(band, where, out) {
+  const fault = (rule, seen) => out.push({ ...where, anchor: '', rule, seen })
+  const r = box(band)
+  if (!near(r.height, RULE.bandHeight)) fault('Band 40 px hoch', `${r.height} px`)
+  const host = band.querySelector('.host')
+  if (host.scrollWidth > host.clientWidth + 1) fault('Band läuft nicht über', `${host.scrollWidth} px statt ${host.clientWidth} px`)
+  const middle = r.top + r.height / 2
+  for (const icon of host.querySelectorAll('.svg')) {
+    if (icon.closest('.card')) continue
+    const ri = box(icon)
+    // Spacers of 1 px height carry no content.
+    if (ri.height > 2 && Math.abs(ri.top + ri.height / 2 - middle) > 1.1) fault('Icons auf der Mittellinie', `${icon.querySelector('title')?.textContent ?? 'Icon'}: ${(ri.top + ri.height / 2 - middle).toFixed(1)} px`)
+  }
+  for (const anchor of host.querySelectorAll('.x[data-k]')) {
+    if (anchor.dataset.k.endsWith('-card') && anchor.querySelector(':scope > .card') === null) fault('Jedes Element hat eine Karte', anchor.dataset.k)
+  }
+}
+
+window.check = () => {
+  const out = []
+  const cards = []
+  for (const band of document.querySelectorAll('.band')) {
+    const one = shown[Number(band.dataset.i)]
+    const where = { case: one.name, width: one.bodyColumns }
+    measureBand(band, where, out)
+    for (const card of band.querySelectorAll('.card')) {
+      const anchor = card.parentElement.dataset.k ?? ''
+      open(card)
+      measureCard(card, { ...where, anchor }, out)
+      card.classList.remove('open')
+      cards.push({ key: `${anchor}|${card.innerHTML}`, label: `${one.name} · ${anchor.replace(/-card$/, '')}`, html: card.innerHTML })
+    }
+  }
+  // Gallery: every different card once, with the grid on top.
+  const seen = new Set()
+  document.getElementById('cards').innerHTML = cards
+    .filter(c => !seen.has(c.key) && seen.add(c.key))
+    .map(c => `<figure><figcaption>${esc(c.label)}</figcaption><div class="card open static">${c.html}<div class="cg"></div></div></figure>`)
+    .join('')
+  return out
+}
+
+/** For a look by hand: ?show=Ticket voll|title shows that card in the bands. */
+const want = new URLSearchParams(location.search).get('show')
+if (want) {
+  const [name, key] = want.split('|')
+  document.querySelectorAll('.band').forEach(band => {
+    if (!shown[Number(band.dataset.i)].name.includes(name)) return
+    band.querySelectorAll('.card').forEach(card => {
+      if ((card.parentElement.dataset.k ?? '').startsWith(key)) open(card)
+    })
+  })
+}
