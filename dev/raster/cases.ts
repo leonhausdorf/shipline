@@ -144,6 +144,12 @@ for (const one of CASES) {
           ? ok(JSON.stringify({ number: 389, url: 'https://github.com/acme/web/pull/389', state: 'OPEN', title: 'Suche ignoriert Akzente', ...one.pr }))
           : { value: { exitCode: 1, stderr: 'no pull requests found', stdout: '' } }
       }
+      if (argv.includes('rev-parse') && argv.includes('"HEAD"') && !argv.includes('abbrev-ref')) {
+        return ok('259fdb9e1c7a4b02d6f3a8e9c0b1d2e3f4a5b6c7')
+      }
+      if (argv.includes('get-url')) {
+        return ok('git@github.com:acme/web.git')
+      }
       return argv.includes('--git-dir') || argv.includes('is-inside') ? ok('true') : ok('main')
     })
     const settle = async (): Promise<void> => {

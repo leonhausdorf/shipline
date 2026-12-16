@@ -81,7 +81,7 @@ Der Text selbst wird weder gespeichert noch verschickt. Verwendet wird nur, was 
 
 Auf deinem Rechner laufen diese Befehle, alle nur lesend:
 
-- `git rev-parse` für den Branch
+- `git rev-parse` für den Branch und den aktuellen Commit, `git remote get-url origin` dafür, wo sich der Commit öffnet
 - `gh pr view`, `gh run list` und eine Abfrage mit `gh api graphql` für Pull Request, CI und Deployments, wenn du die [GitHub CLI](https://cli.github.com) hast
 - `cloud deployment:list` in Laravel-Projekten, wenn du die Laravel Cloud CLI hast
 

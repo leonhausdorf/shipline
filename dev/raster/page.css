@@ -35,3 +35,4 @@ figcaption { font-size: 12px; line-height: 16px; color: #888; margin-bottom: 6px
 .guide.gap { width: 14px; border-left: 1px solid #ff2d95; font: 600 9px/10px "Segoe UI", sans-serif; color: #ff2d95; padding-left: 2px; display: flex; align-items: center; }
 /* The preview has no icon column: only the edges and the 4 px lines. */
 .card.preview .cg { background: linear-gradient(#ff3b30, #ff3b30) 0 0 / 1px 100% no-repeat, linear-gradient(#ff3b30, #ff3b30) 100% 0 / 1px 100% no-repeat, repeating-linear-gradient(#00d5ff40 0 1px, transparent 1px 4px); }
+.cardbtn { display: flex; flex: none; line-height: 0; }

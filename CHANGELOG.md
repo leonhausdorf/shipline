@@ -6,6 +6,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 - Hover over the ticket number or title to see the ticket: priority, status, title, assignee, due date, release or cycle, sub-issues, a short description and the latest comment
 - Blocked tickets, overdue or due dates and SLAs at risk show as colored chips, only when they apply
+- Priority, number and status in the band share one hover area; the preview's footer shows the current commit with a copy button and opens it on GitHub, GitLab, Gitea, Forgejo, Codeberg, Bitbucket or Azure DevOps, next to a button for the ticket in Linear
 - The preview reads Linear again only when the ticket changed or after five minutes, never while you hover
 - For contributors: `node dev/raster/run.mjs` draws the band and every card from the real code and checks them against the grid; in Claude Code it runs as a Stop hook
 

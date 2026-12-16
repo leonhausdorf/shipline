@@ -9,11 +9,11 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (the card with the heading-size title) has its own grid: 16 px between groups, 20 px after the
-// chips (framed, they look larger), 8 px from head to title, 12 px from the line to the comment, otherwise 6 px inside
-// a group and between chips,
+// The ticket preview (the card with the heading-size title) has its own grid: head, title and chips 12 px apart,
+// description, comment and footer 16 px, 12 px from a line to what it opens, otherwise 6 px inside a group and
+// between chips,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
-const PREVIEW_RULE = { group: 16, afterChips: 20, head: 8, afterLine: 12, inner: 6, chip: 20, avatar: 16 }
+const PREVIEW_RULE = { near: 12, apart: 16, afterLine: 12, inner: 6, chip: 20, avatar: 16 }
 // Type scale of the app (app bundle, December 2026): size in px and line height in px.
 const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
 const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
@@ -31,13 +31,18 @@ function draw(node, inCard) {
       return `<span class="svg" style="width:${p.width}px;height:${p.height}px">${p.source}</span>`
     case 'Link':
       return `<a href="#">${draw(kids, inCard)}</a>`
-    case 'Button':
+    case 'Button': {
+      // A Button holding an Svg or a Box is a card in the app: drawn without its frame, hover on the content.
+      const isCard = JSON.stringify(kids).includes('"type":"Svg"') || JSON.stringify(kids).includes('"type":"Box"')
+      if (isCard) return `<span class="cardbtn">${draw(kids, inCard)}</span>`
       return `<button>${kids.length ? `<span>${draw(kids, inCard)}</span>` : `<span>${esc(p.label ?? '')}</span>`}</button>`
+    }
     case 'Text': {
       let style = p.color ? `color:${COLORS[p.color] ?? p.color};` : ''
       if (p.dimColor) style += 'color:var(--dim);'
       if (p.bold) style += 'font-weight:600;'
       if (p.weight) style += `font-weight:${WEIGHTS[p.weight] ?? 400};`
+      if (p.mono) style += 'font-family:"Cascadia Mono",Consolas,monospace;'
       if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
       if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
       return `<span class="t" style="${style}">${draw(kids, inCard)}</span>`
@@ -164,8 +169,12 @@ function measurePreview(body, fault) {
   const size = el => parseFloat(getComputedStyle(el).fontSize)
   const weight = el => Number(getComputedStyle(el).fontWeight)
 
-  // Line heights by type size.
+  // Line heights by type size. A link is a button: its line is the 20 px target of the app, whatever its type size.
+  for (const link of body.querySelectorAll('a')) {
+    if (!near(box(link).height, 20)) fault('Knopf 20 px hoch', `${link.textContent.trim()}: ${box(link).height.toFixed(1)} px`)
+  }
   for (const text of texts) {
+    if (text.closest('a')) continue
     const target = getComputedStyle(text).display === 'inline' ? text.parentElement : text
     const line = parseFloat(getComputedStyle(text).lineHeight)
     const h = box(target).height
@@ -176,17 +185,19 @@ function measurePreview(body, fault) {
   const groups = [...body.children].filter(el => box(el).height > 0)
   const isChips = el => el.querySelector(':scope > .svg') !== null && [...el.children].every(c => box(c).height === PREVIEW_RULE.chip)
   const isLine = el => el?.classList.contains('svg') && box(el).height <= 1
+  // Head, title and chips belong together (12 px); description, comment and footer stand a little apart (16 px).
   for (let i = 1; i < groups.length; i++) {
     const gap = box(groups[i]).top - box(groups[i - 1]).bottom
-    const want = isChips(groups[i - 1]) ? PREVIEW_RULE.afterChips : PREVIEW_RULE.group
-    if (!near(gap, want)) fault(`${want} px zwischen den Gruppen`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
+    const want = i <= 2 ? PREVIEW_RULE.near : PREVIEW_RULE.apart
+    if (!near(gap, want)) fault(`${want} px vor dieser Gruppe`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
   }
+  if (groups.length > 1 && !near(box(groups[1]).top - box(groups[0]).bottom, box(groups[2] ?? groups[1]).top - box(groups[1]).bottom) && groups[2]) fault('Kopf zu Titel gleich Titel zu Chips', `${(box(groups[1]).top - box(groups[0]).bottom).toFixed(1)} und ${(box(groups[2]).top - box(groups[1]).bottom).toFixed(1)} px`)
   for (const group of groups) {
     if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
     for (const column of [group, ...group.querySelectorAll('.x')]) {
       if (getComputedStyle(column).flexDirection !== 'column') continue
       const items = [...column.children].filter(el => box(el).height > 0)
-      const want = column === groups[0] ? PREVIEW_RULE.head : isLine(items[0]) ? PREVIEW_RULE.afterLine : PREVIEW_RULE.inner
+      const want = isLine(items[0]) ? PREVIEW_RULE.afterLine : PREVIEW_RULE.inner
       for (let i = 1; i < items.length; i++) {
         const gap = box(items[i]).top - box(items[i - 1]).bottom
         if (!near(gap, want)) fault(`${want} px innerhalb einer Gruppe`, `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
@@ -194,7 +205,7 @@ function measurePreview(body, fault) {
     }
   }
   // Head: priority, number on the left from the edge, status on the right to the edge; 6 px from icon to word.
-  const head = groups[0]?.firstElementChild
+  const head = groups[0]
   if (head) {
     const parts = [...head.children]
     if (!near(box(parts[0]).left, b.left)) fault('Kopf beginnt links bündig', `${(box(parts[0]).left - b.left).toFixed(1)} px`)
@@ -239,7 +250,7 @@ function measurePreview(body, fault) {
   if (title) {
     if (texts.filter(t => size(t) === size(title)).length > 1) fault('Nur der Titel in der größten Schrift', texts.filter(t => size(t) === size(title)).map(t => t.textContent.trim().slice(0, 20)).join(', '))
     if (weight(title) < 600) fault('Titel halbfett', `${weight(title)}`)
-    if (title.closest('.x') !== groups[0] && !groups[0]?.contains(title)) fault('Titel in der ersten Gruppe', title.textContent.trim().slice(0, 30))
+    if (groups[1] !== title && !groups[1]?.contains(title)) fault('Titel direkt unter dem Kopf', title.textContent.trim().slice(0, 30))
     for (const text of texts) {
       if (text === title) continue
       if (size(text) >= size(title)) fault('Text kleiner als der Titel', `${text.textContent.trim().slice(0, 30)}: ${size(text)} px`)
@@ -248,9 +259,19 @@ function measurePreview(body, fault) {
     }
   }
   // Order of the groups: head and title, chips, description, comment.
-  const order = groups.map(g => (g.querySelector('.svg') && box(g.querySelector('.svg')).height === PREVIEW_RULE.chip && !g.querySelector('.t') ? 'chips' : g === groups[0] ? 'head' : g.querySelector('.svg') ? 'comment' : 'text'))
-  const expected = ['head', 'chips', 'text', 'comment'].filter(k => order.includes(k))
-  if (order.join() !== expected.join()) fault('Reihenfolge Kopf, Chips, Beschreibung, Kommentar', order.join(', '))
+  const kind = g =>
+    g === groups[0] ? 'head' : g === title || g.contains(title) ? 'title' : isChips(g) ? 'chips' : g.querySelector('a') ? 'footer' : isLine(g.querySelector('.svg')) ? 'comment' : 'text'
+  const order = groups.map(kind)
+  const expected = ['head', 'title', 'chips', 'text', 'comment', 'footer'].filter(k => order.includes(k))
+  if (order.join() !== expected.join()) fault('Reihenfolge Kopf, Titel, Chips, Beschreibung, Kommentar, Fußzeile', order.join(', '))
+  // Footer: commit on the left from the edge, the buttons on the right to the edge.
+  const footer = groups.find(g => kind(g) === 'footer')
+  const row = footer?.lastElementChild
+  if (row) {
+    const sides = [...row.children].filter(el => box(el).width > 0)
+    if (sides[0] && !near(box(sides[0]).left, b.left)) fault('Fußzeile beginnt links bündig', `${(box(sides[0]).left - b.left).toFixed(1)} px`)
+    if (sides.length > 1 && !near(box(sides[sides.length - 1]).right, b.right)) fault('Knöpfe enden rechts bündig', `${(b.right - box(sides[sides.length - 1]).right).toFixed(1)} px`)
+  }
 }
 
 /** Guide lines over a preview for the eye: group edges with the gap, the middle of every centered row, chip outlines. */

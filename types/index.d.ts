@@ -141,6 +141,8 @@ declare module 'claude-code' {
       hidden: boolean
       issue: Shaped<Issue | null>
       latest: Shaped<Latest | null>
+      /** The checked-out commit with its address on the Git host, for the preview's footer. */
+      commit: Shaped<{ sha: string; short: string; url: string | null; host: string | null } | null>
       panel: Shaped<Panel>
       live: Shaped<Live>
       deploy: Shaped<Deploy | null>

@@ -19,6 +19,7 @@ import type { Card, Preview } from './cards'
 import { PR_COLOR, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
 import { fitDesktop } from './fit'
+import { commitOf } from './git'
 import { activeOf, brokenOf, flowOf } from './flow'
 import type { FlowItem } from './flow'
 import { languageFrom, setLanguage, t } from './i18n'
@@ -85,6 +86,7 @@ const NO_PANEL: Panel = {
 }
 const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-3' })
 const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-2' })
+const commitAtom = atom({ plugin: 'shipline', key: 'commit' } as const, null, { shape: 'commit-1' })
 const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-1' })
 const liveAtom = atom({ plugin: 'shipline', key: 'live' } as const, NO_LIVE, { shape: 'live-2' })
 const deployAtom = atom({ plugin: 'shipline', key: 'deploy' } as const, null, { shape: 'deploy-1' })
@@ -102,6 +104,8 @@ const TITLE_SPACER = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="
 /** Half a px as app spacing: horizontally in columns (7.5 px), vertically in half lines (10 px). */
 const HALF_PX = { x: 0.067, y: 0.05 }
 const CLEAR = '#00000000'
+/** Fill of a lit hover area, readable on both themes. */
+const HOVER_FILL = '#8b949e2e'
 /** Invisible border: only boxes with a border get rounded corners in the app. With half a px of padding this yields the badge radius. */
 const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, marginY: -0.1 }
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
@@ -111,10 +115,16 @@ const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
 /** One px line above the latest comment in the preview; the gaps around it come from the layout. */
 const HAIRLINE = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="1"><path d="M0 .5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+const footIcon = (body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
+const COPY_ICON = footIcon('<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.5-1.4-1.4-1.4H3.6c-.9 0-1.4.5-1.4 1.4v5.8c0 .9.5 1.4 1.4 1.4h1.6"/>')
+const COPIED_ICON = footIcon('<path d="m3.4 8.4 3 3 6.2-6.6" stroke="#3fb950" stroke-width="1.6"/>')
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
 const GAP_6PX = 6 / 7.5
+const GAP_12PX = 12 / 7.5
 const cardLine = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="-1 -3 24 20" fill="none" stroke="#8b949e" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
 const CLICK_ICON = cardLine('<path d="m5.6 5.6 6.2 2.4-2.7 1.1L8 11.8zM3.9 1.3l.5 1.6M1.3 3.9l1.6.5M2 8.1l1.2-1.1M8.1 2 7 3.2"/>')
@@ -525,9 +535,36 @@ async function refreshLatest($: EngineInterface, issue: Issue): Promise<void> {
 }
 
 /** Background refresh; after the mod is unloaded it may fail silently. */
+/** The checked-out commit and where it opens on its host; nothing outside a repository. Read-only Git calls. */
+async function refreshCommit($: EngineInterface): Promise<void> {
+  const sha = await run($, ['git', 'rev-parse', 'HEAD'])
+  if (sha === undefined || !/^[0-9a-f]{7,64}$/i.test(sha)) {
+    await update($, commitAtom, () => null)
+    return
+  }
+  const remote = (await run($, ['git', 'remote', 'get-url', 'origin'])) ?? null
+  await update($, commitAtom, () => commitOf(sha, remote))
+}
+
+/** Copied hash and when, so the copy button shows a check mark for a moment. */
+let copied: { sha: string; at: number } | null = null
+const COPIED_MS = 2000
+
+async function copySha($: EngineInterface, sha: string): Promise<void> {
+  const done = await $.ui.copy({ text: sha }).catch(() => ({ isCopied: false }))
+  if (done.isCopied) {
+    copied = { sha, at: Date.now() }
+    await update($, beatAtom, count => count + 1)
+    $.clock.after(COPIED_MS + 50, () => {
+      void update($, beatAtom, count => count + 1).catch(() => undefined)
+    })
+  }
+}
+
 function later($: EngineInterface, hasPr = false): void {
   // The PR first: its title can name the ticket.
   void (hasPr ? refreshPr($) : Promise.resolve()).then(() => refreshIssue($)).catch(() => undefined)
+  void refreshCommit($).catch(() => undefined)
   if (hasPr) {
     void refreshDeploy($).catch(() => undefined)
   }
@@ -912,6 +949,7 @@ export const register: Register = (on, options) => {
     const loaded = await read($, issueAtom)
     const issue = loaded !== null && loaded.id === current.ticket ? loaded : null
     const latest = await read($, latestAtom)
+    const commit = await read($, commitAtom)
     const pr = current.pr
     const url = current.ticket === null ? undefined : ticketUrl(current.ticket, pr?.repo?.split('/')[0] ?? null)
 
@@ -987,27 +1025,28 @@ export const register: Register = (on, options) => {
       // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
       const previewBody = (p: Preview): RenderChildren => (
-        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.6}>
-          {/* 8 px from head to title, so the small head does not cling to the title. */}
-          <Box flexDirection="column" rowGap={0.8}>
-            <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
-              <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
-                {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
-                {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt={titleOf(p.head.priority)} width={16} height={16} />}
-                <Text size="footnote" weight="medium">{p.head.id}</Text>
-              </Box>
-              <Svg source={themed(p.head.status.source)} alt={p.head.status.alt} width={p.head.status.width} height={17} />
+        // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
+        // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
+        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
+          <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
+            <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+              {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
+              {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt={titleOf(p.head.priority)} width={16} height={16} />}
+              <Text size="footnote" weight="medium">{p.head.id}</Text>
             </Box>
-            <Text size="heading" weight="semibold">{p.title}</Text>
+            <Svg source={themed(p.head.status.source)} alt={p.head.status.alt} width={p.head.status.width} height={17} />
           </Box>
-          {/* Framed chips look larger than they are: 4 px more below them, when something follows. */}
-          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6} {...(p.description !== '' || p.comment !== null ? { marginBottom: 0.4 } : {})}>
+          <Text size="heading" weight="semibold">{p.title}</Text>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
           </Box>
-          {p.description === '' ? null : <Text size="footnote" dimColor>{p.description}</Text>}
+          {p.description === '' ? null : (
+            <Box marginTop={0.4}>
+              <Text size="footnote" dimColor>{p.description}</Text>
+            </Box>
+          )}
           {p.comment === null ? null : (
-            // A fine line sets the latest comment apart from the ticket itself: 16 px above it, 12 px below.
-            <Box flexDirection="column" rowGap={1.2}>
+            <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
               <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
               <Box flexDirection="column" rowGap={0.6}>
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
@@ -1016,6 +1055,34 @@ export const register: Register = (on, options) => {
                   <Text size="footnote" dimColor>{p.comment.when}</Text>
                 </Box>
                 <Text size="footnote" dimColor>{p.comment.text}</Text>
+              </Box>
+            </Box>
+          )}
+          {commit === null && p.url === '' ? null : (
+            <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
+              <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
+              <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
+                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                  {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
+                  {commit === null ? null : <Text size="caption" mono dimColor>{commit.short}</Text>}
+                  {commit === null ? null : (
+                    <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
+                      <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
+                    </Button>
+                  )}
+                </Box>
+                <Box flexDirection="row" alignItems="center" columnGap={GAP_12PX}>
+                  {commit === null || commit.url === null || commit.host === null ? null : (
+                    <Link href={commit.url}>
+                      <Text size="caption" weight="medium">{`${commit.host} ↗`}</Text>
+                    </Link>
+                  )}
+                  {p.url === '' ? null : (
+                    <Link href={p.url}>
+                      <Text size="caption" weight="medium">Linear ↗</Text>
+                    </Link>
+                  )}
+                </Box>
               </Box>
             </Box>
           )}
@@ -1097,7 +1164,8 @@ export const register: Register = (on, options) => {
           ? null
           : withCard(
               'ticket',
-              <Box flexDirection="row" alignItems="center" columnGap={1}>
+              // One hover area for priority, number and status: it lights as a whole and opens the preview.
+              <Box key="ticket-row" flexDirection="row" alignItems="center" columnGap={1} {...BADGE_FRAME} paddingX={0.4} marginX={-0.4} hover={{ backgroundColor: HOVER_FILL }}>
                 {fit.hasPriority ? draw(small(priority, `${t().card.priority}: ${t().card.priorities[issue.priority] ?? ''}`), 'priority-icon', 16) : null}
                 {url === undefined ? id : <Link href={url}>{id}</Link>}
                 {/* The icon always keeps its size; the steps only appear next to it when there are any. */}

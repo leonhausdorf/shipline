@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { densityFor, titleRoom, viewOf } from './layout'
 import { ticketPreview, warningChips } from './cards'
+import { commitOf, webOf } from './git'
 import { commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
 import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
@@ -163,6 +164,29 @@ describe('Ticket preview', () => {
     expect(cycleName([], 'c1', n => `Zyklus ${n}`)).toBe(null)
     // Data of another ticket is not used.
     expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), NOW).chips.length).toBe(1)
+  })
+})
+
+describe('Commit in the preview', () => {
+  const SHA = '259fdb9e1c7a4b02d6f3a8e9c0b1d2e3f4a5b6c7'
+  test('remotes become web addresses', async () => {
+    expect(webOf('git@github.com:acme/web.git')?.base).toBe('https://github.com/acme/web')
+    expect(webOf('https://token@github.com/acme/web.git')?.base).toBe('https://github.com/acme/web')
+    expect(webOf('ssh://git@git.example.com:2222/team/app.git')?.base).toBe('https://git.example.com/team/app')
+    expect(webOf('git@ssh.dev.azure.com:v3/acme/Shop/web')?.base).toBe('https://dev.azure.com/acme/Shop/_git/web')
+    expect(webOf('C:/repos/local')).toBe(null)
+  })
+
+  test('each host gets its own commit address and name', async () => {
+    const one = (remote: string | null) => commitOf(SHA, remote)
+    expect(one('git@github.com:acme/web.git')).toEqual({ sha: SHA, short: '259fdb9', url: `https://github.com/acme/web/commit/${SHA}`, host: 'GitHub' })
+    expect(one('https://gitlab.com/acme/web.git').url).toBe(`https://gitlab.com/acme/web/-/commit/${SHA}`)
+    expect(one('git@gitlab.example.com:acme/web.git').host).toBe('GitLab')
+    expect(one('https://bitbucket.org/acme/web.git').url).toBe(`https://bitbucket.org/acme/web/commits/${SHA}`)
+    expect(one('https://codeberg.org/acme/web.git').host).toBe('Codeberg')
+    expect(one('https://gitea.example.com/acme/web.git')).toMatchObject({ host: 'Gitea', url: `https://gitea.example.com/acme/web/commit/${SHA}` })
+    expect(one('https://git.example.com/acme/web.git').host).toBe('git.example.com')
+    expect(one(null)).toEqual({ sha: SHA, short: '259fdb9', url: null, host: null })
   })
 })
 

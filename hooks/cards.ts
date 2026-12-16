@@ -61,6 +61,8 @@ export type Preview = {
   chips: readonly Drawn[]
   description: string
   comment: { avatar: string; author: string; when: string; text: string } | null
+  /** The ticket in Linear, for the footer's button; empty when unknown. */
+  url: string
 }
 
 /**
@@ -173,6 +175,7 @@ export function ticketPreview(issue: Issue, latest: Latest | null, now: number):
     chips,
     description: cutWords(plainText(issue.description), PREVIEW.description),
     comment: comment === null || words === '' ? null : { avatar: avatarSvg(comment.author), author: comment.author, when: shortDate(comment.at), text: words },
+    url: issue.url,
   }
 }
 

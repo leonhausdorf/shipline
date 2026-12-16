@@ -81,7 +81,7 @@ The text itself is neither stored nor sent anywhere. Only what it finds is used:
 
 On your machine it runs these commands, all of them read-only:
 
-- `git rev-parse` for the branch
+- `git rev-parse` for the branch and the current commit, `git remote get-url origin` for where that commit opens
 - `gh pr view`, `gh run list` and a `gh api graphql` query for pull request, CI and deployments, if you have the [GitHub CLI](https://cli.github.com)
 - `cloud deployment:list` in Laravel projects, if you have the Laravel Cloud CLI
 
