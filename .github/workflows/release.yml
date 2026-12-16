@@ -1,31 +1,158 @@
-# Turns a tag such as shipline--v1.0.0 into a GitHub release with the notes from CHANGELOG.md.
+# Releases of shipline. A tag such as shipline--v1.2.3 (from `claude plugin tag --push`) runs the checks, then:
+#
+# - GitHub: the release shipline--v1.2.3 with the notes for 1.2.3 from CHANGELOG.md.
+# - Linear: the release 1.2.3 in the scheduled pipeline "shipline" (planned there, or the one in progress)
+#   gets the issues referenced since the previous tag and is completed. The team rule moves its
+#   finished issues to Done, open ones roll over to the next release.
+#
+# Run it by hand (Actions, Release, Run workflow) to retry a release or to try it with dry_run.
+#
+# There is deliberately no sync on push to main: a push between the tag and the completion would put
+# unreleased work into the release and mark it Done. There is no concurrency group either: GitHub
+# cancels a pending run of a group when the next one queues, and a lost run means a lost release.
+#
+# The pipeline access key is the repository secret LINEAR_RELEASE_KEY. Without it the Linear job is
+# skipped with a warning, the GitHub release is made anyway.
 name: Release
 
 on:
   push:
     tags: ['shipline--v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version X.Y.Z (the tag shipline--vX.Y.Z must exist)
+        required: true
+      dry_run:
+        description: Scan and log, but change nothing in Linear and on GitHub
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      previous: ${{ steps.previous.outputs.tag }}
+    steps:
+      - name: Read the version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+          REF: ${{ github.ref_name }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then version="$INPUT"; else version="${REF#shipline--v}"; fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a version: $version (expected X.Y.Z)"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=shipline--v$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.version.outputs.tag }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      - name: Check the version in plugin.json
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: test "$VERSION" = "$(jq -r .version .claude-plugin/plugin.json)"
+
+      - name: Find the previous release
+        id: previous
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          previous="$(git tag --list 'shipline--v[0-9]*.[0-9]*.[0-9]*' --sort=-version:refname --merged "${TAG}^" | head -n1)"
+          echo "tag=${previous}" >> "$GITHUB_OUTPUT"
+          echo "Previous release: ${previous:-none}"
+
   check:
+    needs: version
     uses: ./.github/workflows/check.yml
 
-  release:
-    needs: check
+  github:
+    needs: [version, check]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+      DRY_RUN: ${{ inputs.dry_run }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Create the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
+          persist-credentials: false
+
+      - name: Take the notes from the changelog
         run: |
-          version="${TAG#shipline--v}"
-          test "$version" = "$(jq -r .version .claude-plugin/plugin.json)"
-          awk -v v="## $version" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          awk -v v="## $VERSION" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           grep -q '[^[:space:]]' notes.md
-          gh release create "$TAG" --title "shipline $version" --notes-file notes.md --verify-tag
+          cat notes.md
+
+      - name: Create the release
+        if: env.DRY_RUN != 'true'
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --title "shipline $VERSION" --notes-file notes.md --verify-tag
+          fi
+
+  linear:
+    needs: [version, github]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LINEAR_RELEASE_KEY: ${{ secrets.LINEAR_RELEASE_KEY }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Warn without access key
+        if: env.LINEAR_RELEASE_KEY == ''
+        run: echo "::warning::LINEAR_RELEASE_KEY is not set; the Linear release is not completed"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.LINEAR_RELEASE_KEY != ''
+        with:
+          ref: refs/tags/${{ needs.version.outputs.tag }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      # Targets the planned release with this version (or labels the one in progress) and adds the
+      # issues referenced between the previous tag and this one. Branch names are not read, otherwise
+      # a branch pointing at a released commit would put its issue in the release.
+      - name: Sync the release
+        if: env.LINEAR_RELEASE_KEY != ''
+        uses: linear/linear-release-action@eaf8d4045a5a3c93622c61803982954f17206b2f # v0.18.6
+        with:
+          access_key: ${{ env.LINEAR_RELEASE_KEY }}
+          command: sync
+          version: ${{ needs.version.outputs.version }}
+          name: ${{ needs.version.outputs.version }}
+          base_ref: ${{ needs.version.outputs.previous }}
+          no_branch_ref_detection: true
+          links: |
+            GitHub=${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ needs.version.outputs.tag }}
+          dry_run: ${{ inputs.dry_run || false }}
+
+      - name: Complete the release
+        if: env.LINEAR_RELEASE_KEY != ''
+        uses: linear/linear-release-action@eaf8d4045a5a3c93622c61803982954f17206b2f # v0.18.6
+        with:
+          access_key: ${{ env.LINEAR_RELEASE_KEY }}
+          command: complete
+          version: ${{ needs.version.outputs.version }}
+          dry_run: ${{ inputs.dry_run || false }}

@@ -116,8 +116,10 @@ All texts live in [`hooks/locales`](hooks/locales). To add a language, copy `en.
 ### Releasing
 
 1. Raise `version` in `.claude-plugin/plugin.json` and describe the change in [`CHANGELOG.md`](CHANGELOG.md).
-2. Commit and push to `main`.
-3. Run `claude plugin tag --push`. The tag starts the checks, and GitHub publishes the release with the notes from the changelog.
+2. Commit and push to `main`. Finished tickets go into the commit message or pull request as `Closes SHIP-12`.
+3. Run `claude plugin tag --push`. The tag starts the checks, GitHub publishes the release with the notes from the changelog, and the maintainer's Linear release of the same version is completed with the tickets since the previous tag. Without the secret `LINEAR_RELEASE_KEY` the Linear part is skipped.
+
+To retry a release or try it without changing anything, run the workflow **Release** by hand with the version and `dry_run`.
 
 ## Help and contributions
 

@@ -116,8 +116,10 @@ Alle Texte liegen in [`hooks/locales`](hooks/locales). Für eine weitere Sprache
 ### Veröffentlichen
 
 1. `version` in `.claude-plugin/plugin.json` erhöhen und die Änderung in [`CHANGELOG.md`](CHANGELOG.md) beschreiben.
-2. Committen und nach `main` pushen.
-3. `claude plugin tag --push` ausführen. Der Tag startet die Prüfungen, und GitHub veröffentlicht das Release mit dem Text aus dem Changelog.
+2. Committen und nach `main` pushen. Erledigte Tickets stehen in der Commit-Nachricht oder im Pull Request als `Closes SHIP-12`.
+3. `claude plugin tag --push` ausführen. Der Tag startet die Prüfungen, GitHub veröffentlicht das Release mit dem Text aus dem Changelog, und das Linear-Release des Maintainers mit derselben Version wird mit den Tickets seit dem vorigen Tag abgeschlossen. Ohne das Secret `LINEAR_RELEASE_KEY` entfällt der Linear-Teil.
+
+Um ein Release zu wiederholen oder ohne Änderungen auszuprobieren, den Workflow **Release** von Hand mit der Version und `dry_run` starten.
 
 ## Hilfe und Mitmachen
 
