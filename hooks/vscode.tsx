@@ -16,7 +16,7 @@ import type { Flow } from './flow'
 import type { Commit } from './git'
 import { priorityIcon, statusIcon } from './icons'
 import { t } from './i18n'
-import { cut } from './linear'
+import { codeRuns, cut } from './linear'
 import { themed } from './theme'
 
 type Ui = Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Button' | 'Link' | 'Svg'>
@@ -57,6 +57,9 @@ const TITLE_MIN = 90
 
 const buttonWidth = (label: string): number => label.length * CHAR + BUTTON + GAP
 const widthOf = (marks: readonly Mark[]): number => marks.reduce((sum, mark) => sum + mark.one.width + GAP, 0)
+/** Preview text with its inline code in the monospaced face. */
+const runs = (text: string): RenderChildren =>
+  codeRuns(text).map((run, index) => (run.code ? <Text key={`code-${index}`} mono>{run.text}</Text> : run.text))
 
 /** One line as long as the title keeps a readable rest; it ends in "…" there. */
 export const isOneLine = (columns: number, fixed: number, title: number): boolean => columns * COLUMN - fixed >= Math.min(title * CHAR, TITLE_MIN)
@@ -261,7 +264,7 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
           <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={0.3}>
             {preview.chips.map(chip => picture(chip.source, chip.alt, chip.width, CHIP_HEIGHT))}
           </Box>
-          {preview.description === '' ? null : <Text dimColor>{preview.description}</Text>}
+          {preview.description === '' ? null : <Text dimColor>{runs(preview.description)}</Text>}
           {preview.comment === null ? null : (
             <Box flexDirection="column">
               <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
@@ -269,7 +272,7 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
                 <Text bold>{preview.comment.author}</Text>
                 <Text dimColor>{preview.comment.when}</Text>
               </Box>
-              <Text dimColor>{preview.comment.text}</Text>
+              <Text dimColor>{runs(preview.comment.text)}</Text>
             </Box>
           )}
           <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.3}>

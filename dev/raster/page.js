@@ -10,7 +10,7 @@ const COLORS = { text: 'var(--cds-text-primary)', inactive: 'var(--cds-text-seco
 const color = value => COLORS[value] ?? value
 
 // The grid of all cards, as in hooks/register.tsx.
-const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 6], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
+const RULE = { width: 288, previewWidth: 332, icon: [24, 20], line: 20, gaps: [0, 6], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
 // The ticket preview (the card with the heading-size title) has its own grid: head, title and chips 12 px apart,
 // description, comment and footer 16 px, 12 px from a line to what it opens, otherwise 6 px inside a group and
 // between chips,
@@ -177,7 +177,10 @@ function measureCard(card, where, out) {
   const b = box(body)
   const isPreview = isPreviewBody(body)
   // Widths are in `ch` of the system font: Segoe UI makes 288 px of the code 289.8 px. Up to 2 px is the font.
-  if (Math.abs(b.width - RULE.width) > 2) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
+  // The ticket preview fills the widest card the app allows, 360 px less 14 px padding on either side, and is never
+  // narrower than the other cards.
+  if (isPreview && (b.width > RULE.previewWidth + 0.5 || b.width < RULE.width - 0.5)) fault(`Vorschau ${RULE.width} bis ${RULE.previewWidth} px breit`, `${b.width.toFixed(1)} px`)
+  if (!isPreview && Math.abs(b.width - RULE.width) > 2) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
     if (el.classList.contains('hoverframe')) continue

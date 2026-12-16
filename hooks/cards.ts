@@ -68,10 +68,10 @@ export type Preview = {
 }
 
 /**
- * Lengths at the sizes of the app: the title semibold at 15 px fits about 34 characters a line, the
- * footnote text at 13 px about 44. Two lines of title, three of description, two of comment.
+ * Lengths at the sizes of the app in a preview 332 px wide: the title semibold at 15 px fits about 39 characters a
+ * line, body text at 14 px about 47. Two lines of title, three of description, two of comment.
  */
-const PREVIEW = { title: 70, description: 130, comment: 88 }
+const PREVIEW = { title: 78, description: 140, comment: 94 }
 
 const line16 = (body: string): string => svg16(`<g transform="translate(2 2)" stroke="#8b949e" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</g>`, '')
 const UNASSIGNED = svg16('<circle cx="8" cy="8" r="6.2" stroke="#8b949e" stroke-width="1.4" stroke-dasharray="2.2 1.8"/>', '')

@@ -162,7 +162,7 @@ export const workspaceOf = (url: string): string | undefined => url.match(/^http
 
 /**
  * Markdown from Linear as one plain paragraph for a preview: headings and images drop out, lists become a series,
- * links and mentions keep their text.
+ * links and mentions keep their text. Inline code keeps its backticks, `codeRuns` sets it apart.
  */
 export function plainText(markdown: string): string {
   const inline = (line: string): string =>
@@ -171,7 +171,8 @@ export function plainText(markdown: string): string {
       .replace(/<[a-z-]+\b[^>]*\blabel="([^"]*)"[^>]*\/?>/gi, '$1')
       .replace(/<[^>]+>/g, '')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/(\*\*|__|~~|`)/g, '')
+      .replace(/(\*\*|__|~~)/g, '')
+      .replace(/`+([^`]*)`+/g, (_, code: string) => (code.trim() === '' ? '' : `\`${code.trim()}\``))
       .replace(/^\s*(?:>+|>>>|\+\+\+)\s?/, '')
       .trim()
   const blocks: string[] = []
@@ -196,6 +197,26 @@ export function plainText(markdown: string): string {
   }
   flush()
   return blocks.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+/** A piece of a preview text: plain, or inline code. */
+export type Run = { text: string; code: boolean }
+
+/**
+ * Text with inline code in backticks as plain and code pieces. A span cut open by `cutWords` runs to the end, and
+ * the ellipsis stays plain.
+ */
+export function codeRuns(text: string): Run[] {
+  const runs: Run[] = []
+  const parts = text.split('`')
+  parts.forEach((part, index) => {
+    const code = index % 2 === 1
+    const isOpen = code && index === parts.length - 1
+    const [body, tail] = isOpen && part.endsWith('…') ? [part.slice(0, -1).trimEnd(), '…'] : [part, '']
+    if (body !== '') runs.push({ text: body, code })
+    if (tail !== '') runs.push({ text: tail, code: false })
+  })
+  return runs
 }
 
 /** Like cut, but ends at a word so a preview never stops in the middle of one. */
