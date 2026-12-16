@@ -110,7 +110,9 @@ describe('Without settings', () => {
     const text = await drawn($)
     expect(text).toContain('SKY-7')
     expect(text).toContain('https://linear.app/acme/issue/SKY-7')
-    expect(text).toContain('Planned, but not pressing.')
+    // The ticket is loaded: priority in the band, its preview on hover.
+    expect(text).toContain('Priority: Medium')
+    expect(text).toContain('"size":"heading"')
   })
 
   test('a ticket in the very first message counts as soon as its team is known', async ($: any, on: any) => {

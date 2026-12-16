@@ -9,9 +9,9 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (the card with the heading-size title) has its own compact grid: 4 px inside every group,
+// The ticket preview (the card with the heading-size title) has its own grid: 6 px inside every group and between chips,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
-const PREVIEW_RULE = { gaps: [0, 4, 8, 12], chip: 20, avatar: 16 }
+const PREVIEW_RULE = { group: 16, inner: 6, chip: 20, avatar: 16 }
 // Type scale of the app (app bundle, December 2026): size in px and line height in px.
 const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
 const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
@@ -174,7 +174,7 @@ function measurePreview(body, fault) {
   const groups = [...body.children].filter(el => box(el).height > 0)
   for (let i = 1; i < groups.length; i++) {
     const gap = box(groups[i]).top - box(groups[i - 1]).bottom
-    if (!near(gap, 12)) fault('12 px zwischen den Gruppen', `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
+    if (!near(gap, PREVIEW_RULE.group)) fault(`${PREVIEW_RULE.group} px zwischen den Gruppen`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
   }
   for (const group of groups) {
     if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
@@ -183,7 +183,7 @@ function measurePreview(body, fault) {
       const items = [...column.children].filter(el => box(el).height > 0)
       for (let i = 1; i < items.length; i++) {
         const gap = box(items[i]).top - box(items[i - 1]).bottom
-        if (!near(gap, 4)) fault('4 px innerhalb einer Gruppe', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+        if (!near(gap, PREVIEW_RULE.inner)) fault(`${PREVIEW_RULE.inner} px innerhalb einer Gruppe`, `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
       }
     }
   }
@@ -220,12 +220,12 @@ function measurePreview(body, fault) {
     if (!near(box(line[0]).left, b.left)) fault('Chipreihe beginnt links bündig', `${(box(line[0]).left - b.left).toFixed(1)} px`)
     for (let i = 1; i < line.length; i++) {
       const gap = box(line[i]).left - box(line[i - 1]).right
-      if (!near(gap, 4)) fault('4 px zwischen Chips', `${gap.toFixed(1)} px`)
+      if (!near(gap, PREVIEW_RULE.inner)) fault(`${PREVIEW_RULE.inner} px zwischen Chips`, `${gap.toFixed(1)} px`)
     }
     if (box(line[line.length - 1]).right > b.right + 0.6) fault('Chips bleiben in der Karte', `${(box(line[line.length - 1]).right - b.right).toFixed(1)} px zu breit`)
   }
   for (let i = 1; i < rows.length; i++) {
-    if (Math.abs(rows[i] - rows[i - 1] - PREVIEW_RULE.chip - 4) > 0.6) fault('4 px zwischen Chipreihen', `${rows[i] - rows[i - 1] - PREVIEW_RULE.chip} px`)
+    if (Math.abs(rows[i] - rows[i - 1] - PREVIEW_RULE.chip - PREVIEW_RULE.inner) > 0.6) fault(`${PREVIEW_RULE.inner} px zwischen Chipreihen`, `${rows[i] - rows[i - 1] - PREVIEW_RULE.chip} px`)
   }
 
   // Hierarchy: the title is the one largest and boldest text; everything else is smaller and, except names, quieter.

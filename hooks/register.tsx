@@ -14,7 +14,7 @@ import type { Density, Parts, Tone, View, ViewStep } from './layout'
 import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
-import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, priorityCard, statusCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
+import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card, Preview } from './cards'
 import { PR_COLOR, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
@@ -112,7 +112,6 @@ const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" h
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
-const GAP_4PX = 4 / 7.5
 const GAP_6PX = 6 / 7.5
 const cardLine = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="-1 -3 24 20" fill="none" stroke="#8b949e" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
@@ -982,12 +981,12 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
-      // Ticket preview in the compact style of Linear: groups 12 px apart, small type for everything
-      // that is not the title, every gap inside a group 4 px. Its own grid, checked by dev/raster. No key on these
+      // Ticket preview in the compact style of Linear: groups 16 px apart, small type for everything
+      // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
       const previewBody = (p: Preview): RenderChildren => (
-        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
-          <Box flexDirection="column" rowGap={0.4}>
+        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.6}>
+          <Box flexDirection="column" rowGap={0.6}>
             <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                 {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
@@ -998,12 +997,12 @@ export const register: Register = (on, options) => {
             </Box>
             <Text size="heading" weight="semibold">{p.title}</Text>
           </Box>
-          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_4PX} rowGap={0.4}>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
           </Box>
           {p.description === '' ? null : <Text size="footnote" dimColor>{p.description}</Text>}
           {p.comment === null ? null : (
-            <Box flexDirection="column" rowGap={0.4}>
+            <Box flexDirection="column" rowGap={0.6}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                 <Svg source={p.comment.avatar} alt="" width={16} height={16} />
                 <Text size="footnote" weight="semibold">{p.comment.author}</Text>
@@ -1084,16 +1083,28 @@ export const register: Register = (on, options) => {
       const shownStep = fit.steps === 'both' ? step : fit.steps === 'next' ? (following ?? now) : null
       lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, title ${fit.title}, badges ${fit.badges}/${badges.length}`
       const id = current.ticket === null ? null : <Text bold>{current.ticket}</Text>
+      // With a loaded ticket, priority, number and status are one hover area with the ticket preview.
+      const ticketGroup =
+        issue === null || current.ticket === null || id === null
+          ? null
+          : withCard(
+              'ticket',
+              <Box flexDirection="row" alignItems="center" columnGap={1}>
+                {fit.hasPriority ? draw(small(priority, `${t().card.priority}: ${t().card.priorities[issue.priority] ?? ''}`), 'priority-icon', 16) : null}
+                {url === undefined ? id : <Link href={url}>{id}</Link>}
+                {/* The icon always keeps its size; the steps only appear next to it when there are any. */}
+                {draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16)}
+              </Box>,
+              previewBody(ticketPreview(issue, latest, Date.now())),
+            )
       const leadItems = [
-        fit.hasPriority && issue !== null ? withCard('priority', draw(small(priority, `${t().card.priority}: ${t().card.priorities[issue.priority] ?? ''}`), 'priority-icon', 16), cardBody(priorityCard(issue))) : null,
+        ticketGroup,
         issue !== null || (current.ticket === null && (pr !== null || !parts.tickets))
           ? null
           : withCard('ticket-icon', draw(small(TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), t().card.ticket), 'ticket-icon', 16), cardBody(noTicketCard(current.ticket))),
-        id === null || current.ticket === null
+        issue !== null || id === null || current.ticket === null
           ? null
-          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
-        // The icon always keeps its size; the steps only appear next to it when there are any.
-        issue === null ? null : withCard('status-icon', draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16), cardBody(statusCard(issue))),
+          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(ticketCard(current.ticket, null, url !== undefined))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
         ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), badge.card)),
       ].filter(item => item !== null)

@@ -187,8 +187,10 @@ describe('Interaction', () => {
     expect(Object.keys(root.props).filter(name => /^(padding|margin|border)/.test(name))).toEqual([])
     expect(drawn).toContain('Als Nächstes: Weiter')
     // Every card explains its element; the button says what the click does.
-    expect(drawn).toContain('Sollte bald drankommen.')
-    expect(drawn).toContain('Daran wird gerade gearbeitet.')
+    // Priority, number and status share one hover area with the ticket preview instead of three cards.
+    expect(drawn).toContain('"key":"ticket-card"')
+    expect(drawn.includes('"key":"priority-card"')).toBe(false)
+    expect(drawn.includes('"key":"status-icon-card"')).toBe(false)
     expect(drawn).toContain('"size":"heading"')
     // The preview has no keyed box of its own: the app counts keyed boxes to reopen cards.
     expect(drawn.includes('"key":"preview"')).toBe(false)
