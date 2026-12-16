@@ -18,6 +18,8 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 
 ![Beim Zeigen auf den nächsten Schritt steht dort, dass Tests fehlgeschlagen sind und welchen Auftrag ein Klick ins Eingabefeld legt](docs/next-step-de-light.png)
 
+![VS Code mit dem Bereich Issues neben dem Chat, hier mit englischer Oberfläche: Das übernommene Ticket steht in der Leiste, der Auftrag im Eingabefeld](docs/vscode-en-light.png)
+
 Es funktioniert ohne jede Einstellung. Ohne Ticketsystem gibt es den Ticketschritt einfach nicht.
 
 ## Installieren

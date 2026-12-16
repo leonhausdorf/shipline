@@ -18,6 +18,8 @@ A band above the Claude Code prompt that shows where your work stands and what i
 
 ![Hovering over the next step explains that a test run failed and which request a click puts into the prompt](docs/next-step-en-light.png)
 
+![VS Code with the Issues pane beside the chat: the ticket in use is in the band, its request in the prompt](docs/vscode-en-light.png)
+
 It works without any setup. Without a ticket system, the ticket step simply is not there.
 
 ## Install
