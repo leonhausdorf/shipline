@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "shipline-vorschau",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["dev/raster/serve.mjs"],
+      "port": 4517
+    }
+  ]
+}

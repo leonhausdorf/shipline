@@ -92,6 +92,16 @@ function page(data) {
 <script>const DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${js}</script></body></html>`
 }
 
+/** The live preview: the same drawing, with hover, theme and zoom. Open out/preview.html in a browser. */
+function preview(data) {
+  const css = ['page.css', 'preview.css'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
+  const js = ['page.js', 'preview.js'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>shipline Vorschau</title><style>${css}</style></head>
+<body class="preview"><header id="bar"><strong>shipline · Vorschau</strong><span class="seg"><button data-theme="dark">Dunkel</button><button data-theme="light">Hell</button></span><span class="seg"><button data-zoom="1">100 %</button><button data-zoom="1.2">120 %</button></span><input id="filter" placeholder="Fälle filtern, z. B. Ticket|PR" aria-label="Fälle filtern"></header>
+<main id="stage"><div id="focus" hidden></div><div id="bands"></div><div id="cards" hidden></div></main>
+<script>const DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${js}</script></body></html>`
+}
+
 /** Minimal DevTools client: open the page, measure, take screenshots. */
 async function inBrowser(file, work) {
   const binary = browserBinary()
@@ -156,8 +166,10 @@ async function main() {
   if (data.length === 0) throw new Error(`Kein Fall passt zu „${only}“`)
   const file = join(OUT, 'index.html')
   writeFileSync(file, page(data))
+  writeFileSync(join(OUT, 'preview.html'), preview(data))
   const findings = await inBrowser(file, async ({ evaluate, shot }) => {
-    const found = await evaluate('check()')
+    // Widths depend on the font: measure only once it is loaded.
+    const found = await evaluate('document.fonts.ready.then(() => check())')
     await shot('#bands', 'bands.png')
     await shot('#cards', 'cards.png')
     const focus = process.env.RASTER_FOCUS ?? ''

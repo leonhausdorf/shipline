@@ -1,0 +1,15 @@
+/* The live preview: toolbar, and real hover instead of the raster's still images. */
+body.preview { width: auto; margin: 0; }
+#bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 24px; background: #111; border-bottom: 1px solid #ffffff1f; font: 13px/20px "Segoe UI", system-ui, sans-serif; color: #ddd; }
+#bar .seg { display: inline-flex; border: 1px solid #ffffff2e; border-radius: 8px; overflow: hidden; }
+#bar button { height: 28px; padding: 0 10px; margin: 0; border-radius: 0; color: #ccc; }
+#bar button[aria-pressed="true"] { background: #ffffff24; color: #fff; }
+#bar input { margin-left: auto; width: 260px; height: 28px; padding: 0 10px; border: 1px solid #ffffff2e; border-radius: 8px; background: #1a1a1a; color: #eee; font: inherit; }
+#stage { padding: 16px 24px 240px; }
+.preview #bands section { margin-top: 230px; }
+.preview #bands section:first-child { margin-top: 250px; }
+.preview a:hover { text-decoration: underline; }
+/* The raster clips the band's content for its measurements; here cards open above it as in the app. */
+.preview .host { contain: none; }
+.preview .band .g { display: none; }
+.preview #bands section h3 { margin: 0 0 6px; }

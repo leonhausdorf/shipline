@@ -1,12 +1,13 @@
 // Runs in the headless browser: draws the trees from `claude plugin test` with the rules of the desktop app
-// and measures every card against the grid of shipline. Values of the app (units, card frame) were read from
-// the app bundle in December 2026: horizontally 7.5 px per column, vertically 10 px per row.
+// and measures every card against the grid of shipline. The rules were read from the app bundle (ion-dist.asar) in
+// December 2026 and are written here in the app's own units, so the browser computes what the app computes:
+// widths in `ch` (the "0" of the system font, 7.55 px for Segoe UI at 14 px), heights in `lh` (20 px), spacing down
+// in half lines (`.5lh`, 10 px) and across in `ch`. Checked against screenshots of the Code tab.
 
 /* global DATA */
-const X = 7.5
-const Y = 10
-const LH = 2 * Y
-const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', success: '#3fb950', text: '#fff' }
+// Theme keys of the app and the tokens they draw with (page.css holds the values for light and dark).
+const COLORS = { text: 'var(--cds-text-primary)', inactive: 'var(--cds-text-secondary)', subtle: 'var(--cds-text-secondary)', error: 'var(--cds-text-danger)', success: 'var(--cds-text-success)', warning: 'var(--cds-text-warning)', claude: 'var(--cds-fill-brand)', permission: 'var(--cds-text-accent)', suggestion: 'var(--cds-text-accent)' }
+const color = value => COLORS[value] ?? value
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
@@ -15,11 +16,83 @@ const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 2
 // between chips,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
 const PREVIEW_RULE = { near: 12, apart: 16, afterLine: 12, inner: 6, chip: 20, avatar: 16 }
-// Type scale of the app (app bundle, December 2026): size in px and line height in px.
-const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
-const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
+// Type scale of the app: size and line height in px; title in the display face.
+const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20], title: [22, 28] }
+const WEIGHTS = { regular: 400, medium: 500, semibold: 580, bold: 600 }
+// Named spacing steps: margin and gap use the gap scale, padding the pad scale (compact steps of the Code tab).
+const STEPS = { gap: { xs: '8px', sm: '12px', md: '16px', lg: '28px', xl: '40px' }, pad: { xs: '6px', sm: '8px', md: '10px', lg: '14px', xl: '22px' } }
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+/** A spacing value as the app writes it: across in `ch`, down in half lines, or a named step. */
+function space(value, axis, scale) {
+  if (typeof value === 'string' && STEPS[scale][value]) return STEPS[scale][value]
+  if (typeof value !== 'number') return undefined
+  return axis === 'across' ? `${value}ch` : `calc(${value} * var(--engine-row-unit, .5lh))`
+}
+/** A size: numbers in `unit`, percentages as they are. */
+const size = (value, unit) => (typeof value === 'number' ? `${value}${unit}` : typeof value === 'string' && /^\d+(\.\d+)?%$/.test(value) ? value : undefined)
+
+function boxStyle(p, kids) {
+  const out = ['display:flex', `flex-direction:${p.flexDirection ?? 'row'}`]
+  if (p.position === 'absolute') {
+    out.push('position:absolute')
+    for (const [side, unit] of [['top', 'lh'], ['bottom', 'lh'], ['left', 'ch'], ['right', 'ch']]) if (typeof p[side] === 'number') out.push(`${side}:${p[side]}${unit}`)
+  } else if (kids.some(k => k && typeof k === 'object' && k.type === 'Box' && k.props?.position === 'absolute')) out.push('position:relative')
+  for (const [css, key] of [['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['flex-wrap', 'flexWrap'], ['align-items', 'alignItems'], ['align-self', 'alignSelf'], ['justify-content', 'justifyContent']]) if (key in p) out.push(`${css}:${p[key]}`)
+  if ('gap' in p) out.push(`gap:${space(p.gap, 'down', 'gap')} ${space(p.gap, 'across', 'gap')}`)
+  if ('columnGap' in p) out.push(`column-gap:${space(p.columnGap, 'across', 'gap')}`)
+  if ('rowGap' in p) out.push(`row-gap:${space(p.rowGap, 'down', 'gap')}`)
+  for (const [css, key, unit] of [['width', 'width', 'ch'], ['height', 'height', 'lh'], ['min-width', 'minWidth', 'ch'], ['min-height', 'minHeight', 'lh']]) {
+    const value = size(p[key], unit)
+    if (value !== undefined) out.push(`${css}:${value}`)
+  }
+  // A bordered Box: 1 px border, 8 px corners and 10 by 14 px inside unless its own padding says otherwise.
+  if (typeof p.borderStyle === 'string' && p.borderStyle !== '') out.push('padding:10px 14px')
+  for (const [kind, scale] of [['margin', 'gap'], ['padding', 'pad']]) {
+    for (const [side, axis] of [['Top', 'down'], ['Bottom', 'down'], ['Left', 'across'], ['Right', 'across']]) {
+      const value = space(p[kind + side] ?? p[kind + (axis === 'down' ? 'Y' : 'X')] ?? p[kind], axis, scale)
+      if (value !== undefined) out.push(`${kind}-${side.toLowerCase()}:${value}`)
+    }
+  }
+  if (typeof p.borderStyle === 'string' && p.borderStyle !== '') {
+    out.push('border:1px solid var(--cds-border)', p.borderStyle === 'round' ? 'border-radius:12px' : 'border-radius:8px')
+    if (p.borderColor) out.push(`border-color:${color(p.borderColor)}`)
+  }
+  if (p.backgroundColor) out.push(`background-color:${color(p.backgroundColor)}`)
+  if (p.overflow) out.push(`overflow:${p.overflow}`)
+  if (p.display === 'none') out.push('display:none')
+  return out.join(';')
+}
+
+function textStyle(p, kids) {
+  const out = []
+  if (p.color && p.dimColor) out.push(`color:color-mix(in srgb,${color(p.color)} 60%,transparent)`)
+  else if (p.dimColor) out.push('color:var(--cds-text-secondary)')
+  else if (p.color) out.push(`color:${color(p.color)}`)
+  if (p.backgroundColor) out.push(`background-color:${color(p.backgroundColor)}`)
+  if (p.size && SIZES[p.size]) out.push(`font-size:${SIZES[p.size][0]}px`, `line-height:${SIZES[p.size][1]}px`)
+  const weight = WEIGHTS[p.weight] ?? (p.bold ? WEIGHTS.semibold : undefined)
+  if (weight) out.push(`font-weight:${weight}`)
+  if (p.italic) out.push('font-style:italic')
+  const line = [p.underline ? 'underline' : '', p.strikethrough ? 'line-through' : ''].filter(Boolean).join(' ')
+  if (line) out.push(`text-decoration:${line}`)
+  if (p.mono) out.push('font-family:"Cascadia Mono", Consolas, monospace')
+  if (p.wrap === undefined || p.wrap === 'wrap') {
+    out.push('white-space:pre-wrap', 'overflow-wrap:anywhere')
+    // Words of at most 24 characters break only between words; a single such word does not break at all.
+    const words = kids.filter(k => typeof k === 'string').join('').split(/\s+/).filter(Boolean)
+    if (words.every(w => w.length <= 24)) out.push('overflow-wrap:break-word')
+    if (words.length === 1 && !/\s/.test(kids.join(''))) out.push('white-space:pre')
+  } else {
+    // "clip" and "truncate": an inline block on one line; truncate ends in an ellipsis.
+    out.push('display:inline-block', 'max-width:100%', 'white-space:pre', 'overflow:hidden', 'min-width:0', 'vertical-align:top')
+    if (p.wrap !== 'clip') out.push('text-overflow:ellipsis')
+  }
+  return out.join(';')
+}
+
+const hasPart = (kids, type) => JSON.stringify(kids).includes(`"type":"${type}"`)
 
 function draw(node, inCard) {
   if (node === null || node === undefined || typeof node === 'boolean') return ''
@@ -28,32 +101,27 @@ function draw(node, inCard) {
   const p = node.props ?? {}
   const kids = node.children ?? []
   switch (node.type) {
-    case 'Svg':
-      return `<span class="svg" style="width:${p.width}px;height:${p.height}px">${p.source}</span>`
+    case 'Svg': {
+      // As in the app: an image, so the Svg's own light/dark rules follow the page's color scheme.
+      const title = (p.source.match(/<title>([^<]*)<\/title>/) ?? [])[1] ?? p.alt ?? ''
+      return `<span class="svg" title="${esc(title)}" style="width:${p.width}px;height:${p.height}px"><img alt="${esc(p.alt ?? '')}" width="${p.width}" height="${p.height}" draggable="false" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.source)}"></span>`
+    }
     case 'Link':
       // A link holding an Svg draws as a small inline row, icon and text centred.
-      return JSON.stringify(kids).includes('"type":"Svg"') ? `<a href="#" class="iconlink">${draw(kids, inCard)}</a>` : `<a href="#">${draw(kids, inCard)}</a>`
+      return hasPart(kids, 'Svg') ? `<a href="#" class="iconlink">${draw(kids, inCard)}</a>` : `<a href="#">${kids.length ? draw(kids, inCard) : esc(p.label ?? p.href ?? '')}</a>`
     case 'Button': {
-      // A Button holding an Svg or a Box is a card in the app: drawn without its frame, hover on the content.
-      const isCard = JSON.stringify(kids).includes('"type":"Svg"') || JSON.stringify(kids).includes('"type":"Box"')
-      if (isCard) return `<span class="cardbtn">${draw(kids, inCard)}</span>`
-      return `<button>${kids.length ? `<span>${draw(kids, inCard)}</span>` : `<span>${esc(p.label ?? '')}</span>`}</button>`
+      // A Button holding an Svg or a Box is a card button: no frame, 10 px inside (none when plain), fill on hover.
+      if (hasPart(kids, 'Svg') || hasPart(kids, 'Box')) return `<span class="cardbtn" style="padding:${p.plain ? 0 : 10}px">${draw(kids, inCard)}</span>`
+      const cls = [p.plain ? 'plain' : '', p.dimColor ? 'dim' : ''].filter(Boolean).join(' ')
+      return `<button class="${cls}">${kids.length ? `<span>${draw(kids, inCard)}</span>` : `<span>${esc(p.label ?? '')}</span>`}</button>`
     }
     case 'Text': {
-      let style = p.color ? `color:${COLORS[p.color] ?? p.color};` : ''
-      if (p.dimColor) style += 'color:var(--dim);'
-      if (p.bold) style += 'font-weight:600;'
-      if (p.weight) style += `font-weight:${WEIGHTS[p.weight] ?? 400};`
-      if (p.mono) style += 'font-family:"Cascadia Mono",Consolas,monospace;'
-      if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
-      if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
-      // As in the app: clipped text is an inline block without the ellipsis.
-      if (p.wrap === 'clip') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;vertical-align:top;'
       // Hover colors of a group are kept aside, so the grid view can show the pointed-at state.
       // The engine puts hover on the node, as for Boxes.
       const hov = node.hover ?? p.hover
-      const lit = hov?.color ? ` data-hover="${esc(COLORS[hov.color] ?? hov.color)}"` : ''
-      return `<span class="t"${lit} style="${style}">${draw(kids, inCard)}</span>`
+      const lit = hov?.color ? ` data-hover="${esc(color(hov.color))}"` : ''
+      const hovText = hov ? ` data-hov="${esc(JSON.stringify(hov))}"` : ''
+      return `<span class="t"${lit}${hovText} style="${textStyle(p, kids)}">${draw(kids, inCard)}</span>`
     }
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
@@ -61,33 +129,18 @@ function draw(node, inCard) {
         const group = hover.scope ? ` data-scope="${esc(hover.scope)}"` : ''
         return `<div class="card"${group} style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
       }
-      let s = `display:${p.display === 'none' ? 'none' : 'flex'};flex-direction:${p.flexDirection ?? 'row'};`
-      for (const [css, key] of [['flex-wrap', 'flexWrap'], ['align-items', 'alignItems'], ['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['overflow', 'overflow'], ['justify-content', 'justifyContent']]) {
-        if (key in p) s += `${css}:${p[key]};`
-      }
-      if ('rowGap' in p) s += `row-gap:${p.rowGap * Y}px;`
-      if (p.backgroundColor) s += `background:${p.backgroundColor};`
-      if ('columnGap' in p) s += `column-gap:${p.columnGap * X}px;`
-      if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
-      if (p.width === '100%') s += 'width:100%;'
-      if (typeof p.width === 'number') s += `width:${p.width * X}px;`
-      // As in the app: spacing counts half lines (Y), a height whole lines (lh).
-      if (typeof p.height === 'number') s += `height:${p.height * LH}px;`
-      if ('minWidth' in p) s += `min-width:${p.minWidth * X}px;`
-      for (const kind of ['padding', 'margin']) {
-        for (const [side, axis, unit] of [['Left', 'X', X], ['Right', 'X', X], ['Top', 'Y', Y], ['Bottom', 'Y', Y]]) {
-          const value = p[kind + side] ?? p[kind + axis] ?? 0
-          if (value) s += `${kind}-${side.toLowerCase()}:${value * unit}px;`
-        }
-      }
       const key = p.key ?? node.key ?? ''
+      // A row Box without alignItems centres its inline children, as the app's data-engine-row does.
+      const row = (p.flexDirection ?? 'row') === 'row' && !('alignItems' in p) && !p.mono ? ' row' : ''
       // A Box revealed by a hover group (scope) keeps its layout and stays hidden until the grid view lights it.
       const reveal = p.display === 'none' && hover.display === 'flex' && hover.scope ? ' reveal' : ''
       // A Box that lights on hover: its fill may reach into the card's padding (negative margin), its content may not.
       const frame = hover.backgroundColor ? ' hoverframe' : ''
-      const fill = hover.backgroundColor ? ` data-hoverbg="${esc(hover.backgroundColor)}"` : ''
+      const fill = hover.backgroundColor ? ` data-hoverbg="${esc(color(hover.backgroundColor))}"` : ''
       const group = hover.scope ? ` data-scope="${esc(hover.scope)}"` : ''
-      return `<div class="x${reveal}${frame}"${fill}${group} data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
+      // The hover props as the preview applies them (preview.js).
+      const hov = Object.keys(hover).length > 0 ? ` data-hov="${esc(JSON.stringify(hover))}"` : ''
+      return `<div class="x${row}${reveal}${frame}"${fill}${group}${hov} data-k="${esc(key)}" style="${boxStyle(p, kids)}">${draw(kids, inCard)}</div>`
     }
     default:
       return draw(kids, inCard)
@@ -123,7 +176,8 @@ function measureCard(card, where, out) {
   if (body === null) return fault('Karte ohne Inhalt', '')
   const b = box(body)
   const isPreview = isPreviewBody(body)
-  if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
+  // Widths are in `ch` of the system font: Segoe UI makes 288 px of the code 289.8 px. Up to 2 px is the font.
+  if (Math.abs(b.width - RULE.width) > 2) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
     if (el.classList.contains('hoverframe')) continue
@@ -290,7 +344,8 @@ function measurePreview(body, fault) {
   const title = texts.find(t => size(t) === Math.max(...texts.map(size)))
   if (title) {
     if (texts.filter(t => size(t) === size(title)).length > 1) fault('Nur der Titel in der größten Schrift', texts.filter(t => size(t) === size(title)).map(t => t.textContent.trim().slice(0, 20)).join(', '))
-    if (weight(title) < 600) fault('Titel halbfett', `${weight(title)}`)
+    // Semibold is 580 in the app.
+    if (weight(title) < 580) fault('Titel halbfett', `${weight(title)}`)
     if (groups[1] !== title && !groups[1]?.contains(title)) fault('Titel direkt unter dem Kopf', title.textContent.trim().slice(0, 30))
     for (const text of texts) {
       if (text === title) continue
