@@ -2,6 +2,12 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## 1.0.2
+
+- The readme says exactly what shipline looks at, and has examples and help for common problems
+- `plugin.json` names the services that are reached: GitHub, Laravel Cloud and Linear
+- Security problems can be reported privately, see [SECURITY.md](SECURITY.md)
+
 ## 1.0.1
 
 - shipline is now open source under the Apache License 2.0. You may change it, publish your own version and sell it, as long as you keep the notice that credits the original.

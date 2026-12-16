@@ -4,10 +4,7 @@
 
 Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit steht und was bis zum Abschluss fehlt: Ticket, Pull Request, CI, Deployment und der nächste Schritt.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/states-de-dark.png">
-  <img alt="Die Leiste in sechs Situationen: laufende Tests, ein fehlgeschlagener Test, Agenten und Befunde, ein offener Pull Request mit laufender CI, alles gemergt und ohne Ticketsystem" src="docs/states-de-light.png">
-</picture>
+![Die Leiste in sechs Situationen: laufende Tests, ein fehlgeschlagener Test, Agenten und Befunde, ein offener Pull Request mit laufender CI, alles gemergt und ohne Ticketsystem](docs/states-de-light.png)
 
 ## Was sie macht
 
@@ -18,10 +15,7 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 - **Kennt dein Ticket.** Ist Linear verbunden, siehst du Titel, Status und Priorität. `/ticket` öffnet einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
 - **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/next-step-de-dark.png">
-  <img alt="Beim Zeigen auf den nächsten Schritt steht dort, dass Tests fehlgeschlagen sind und welchen Auftrag ein Klick ins Eingabefeld legt" src="docs/next-step-de-light.png">
-</picture>
+![Beim Zeigen auf den nächsten Schritt steht dort, dass Tests fehlgeschlagen sind und welchen Auftrag ein Klick ins Eingabefeld legt](docs/next-step-de-light.png)
 
 Es funktioniert ohne jede Einstellung. Ohne Ticketsystem gibt es den Ticketschritt einfach nicht.
 
@@ -42,6 +36,14 @@ claude plugin install shipline --marketplace leonhausdorf/shipline
 In der Desktop-App: auf **+** neben dem Eingabefeld klicken, dann **Plugins**, **Add marketplace** mit `leonhausdorf/shipline`, dann **Add plugin**.
 
 Gebaut und getestet mit Claude Code 2.1.345 unter Windows. Die Desktop-App zeigt Icons und Erklärungen beim Zeigen, das Terminal dieselbe Leiste als Text.
+
+## Ausprobieren
+
+1. **Sehen, was fehlt.** Bitte Claude: „Korrigier den Tippfehler in der README“. Die Leiste zeigt, dass die Änderung noch nicht geprüft und committet ist, und schlägt den nächsten Schritt vor.
+2. **Mit Klicks fertig werden.** Klick auf den nächsten Schritt, etwa Tests, Commit oder Pull Request, lies den Auftrag im Eingabefeld und drück Enter. Ist der Pull Request offen, verfolgt die Leiste seine CI.
+3. **An einem Ticket arbeiten.** Ist Linear verbunden, ruf `/ticket ABC-12` mit einem deiner Tickets auf. Du siehst Titel, Status und Kommentare und kannst den Status gleich dort ändern.
+
+Für die ersten beiden brauchst du ein Git-Repository, für den Pull Request auch die [GitHub CLI](https://cli.github.com). shipline selbst braucht kein eigenes Konto.
 
 ## Befehle
 
@@ -67,7 +69,17 @@ Alle sind freiwillig.
 
 ## Was sie ausführt und liest
 
-shipline hat keinen Server und sammelt nichts. Auf deinem Rechner laufen diese Befehle, alle nur lesend:
+shipline hat keinen Server, sammelt nichts und schickt nichts an den Autor.
+
+Um deiner Arbeit zu folgen, sieht sie sich in deiner Sitzung Folgendes an:
+
+- **Deine Eingaben**, nur um eine Ticketnummer wie `ABC-12` zu finden
+- **Claudes Werkzeugaufrufe und deren Ergebnisse**, um Änderungen, Tests, Commits, Pushes, Pull Requests und Tickets zu bemerken
+- **Die Namen deiner verbundenen Werkzeuge und die Spracheinstellung von Claude Code**
+
+Der Text selbst wird weder gespeichert noch verschickt. Verwendet wird nur, was sie darin findet: Eine Ticketnummer schlägt sie in Linear nach, einen Pull Request bei GitHub.
+
+Auf deinem Rechner laufen diese Befehle, alle nur lesend:
 
 - `git rev-parse` für den Branch
 - `gh pr view`, `gh run list` und eine Abfrage mit `gh api graphql` für Pull Request, CI und Deployments, wenn du die [GitHub CLI](https://cli.github.com) hast
@@ -76,6 +88,20 @@ shipline hat keinen Server und sammelt nichts. Auf deinem Rechner laufen diese B
 Linear liest sie über die Verbindung, die du in Claude Code schon hast. Geschrieben wird dort nur, wenn du im Seitenbereich Status oder Priorität änderst oder einen Kommentar sendest. Teamkürzel und die Adresse des Workspaces merkt sie sich auf deinem Rechner.
 
 Claude bekommt außerdem ein kleines Werkzeug, `band`, um bis zu zwei Badges wie „3 Agenten“ zu zeigen. Sie verschwinden mit deiner nächsten Nachricht.
+
+Die Befehle oben erreichen GitHub und Laravel Cloud mit der Anmeldung, die du dort schon hast. Diese Zugangsdaten liest und speichert shipline nie.
+
+## Wenn etwas fehlt
+
+| Was du siehst | Was hilft |
+| --- | --- |
+| Keine Leiste | `/shipline` ausführen. Das blendet die Leiste ein oder aus und nennt ihren Zustand. Nach der Installation eine neue Sitzung starten oder `/reload-plugins` ausführen. |
+| Kein Pull Request, keine CI | `gh auth status` in der Shell ausführen. shipline braucht die GitHub CLI mit Anmeldung. |
+| Kein Titel oder Status am Ticket | Prüfen, ob Linear in Claude Code verbunden ist. `/shipline` nennt den letzten Fehler. |
+| Ticketnummer wird nicht erkannt | Das Projektkürzel bei `ticket_prefixes` eintragen. |
+| Keine Deployments | Für GitHub braucht es die GitHub CLI, für Laravel Cloud deren CLI mit Anmeldung. |
+
+Mehr Hilfe steht in der [Doku](https://docs.hausdorf.dev/de/shipline/help).
 
 ## Entwickeln
 
@@ -95,7 +121,7 @@ Alle Texte liegen in [`hooks/locales`](hooks/locales). Für eine weitere Sprache
 
 ## Hilfe und Mitmachen
 
-Fragen, Fehler und Ideen gern als [Issue](https://github.com/leonhausdorf/shipline/issues). shipline ist kostenlos und wird von Leon Hausdorf gepflegt.
+Fragen, Fehler und Ideen gern als [Issue](https://github.com/leonhausdorf/shipline/issues). Sicherheitslücken bitte vertraulich melden, wie in [SECURITY.md](SECURITY.md) beschrieben. shipline ist kostenlos und wird von Leon Hausdorf gepflegt.
 
 ## Lizenz
 

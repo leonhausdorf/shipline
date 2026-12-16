@@ -4,10 +4,7 @@
 
 A band above the Claude Code prompt that shows where your work stands and what is left to ship it: ticket, pull request, CI, deployment and the next step.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/states-en-dark.png">
-  <img alt="The band in six situations: tests running, a failed test, agents and findings, an open pull request with running CI, everything merged, and without a ticket system" src="docs/states-en-light.png">
-</picture>
+![The band in six situations: tests running, a failed test, agents and findings, an open pull request with running CI, everything merged, and without a ticket system](docs/states-en-light.png)
 
 ## What it does
 
@@ -18,10 +15,7 @@ A band above the Claude Code prompt that shows where your work stands and what i
 - **Knows your ticket.** With Linear connected you see title, status and priority, and `/ticket` opens a panel where you can search, comment and change the status.
 - **Explains every icon.** Hover over anything in the desktop app to see what it means.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/next-step-en-dark.png">
-  <img alt="Hovering over the next step explains that a test run failed and which request a click puts into the prompt" src="docs/next-step-en-light.png">
-</picture>
+![Hovering over the next step explains that a test run failed and which request a click puts into the prompt](docs/next-step-en-light.png)
 
 It works without any setup. Without a ticket system, the ticket step simply is not there.
 
@@ -42,6 +36,14 @@ claude plugin install shipline --marketplace leonhausdorf/shipline
 In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `leonhausdorf/shipline`, then **Add plugin**.
 
 Built and tested with Claude Code 2.1.345 on Windows. The desktop app gets icons and hover cards, the terminal gets a text version of the same band.
+
+## Try it
+
+1. **See what is left.** Ask Claude to "fix the typo in the README". The band shows that the change is not checked or committed yet and suggests the next step.
+2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. Once the pull request is open, the band follows its CI.
+3. **Work on a ticket.** With Linear connected, run `/ticket ABC-12` with a ticket of yours. You see title, status and comments, and can change the status right there.
+
+The first two need a Git repository, and the pull request also needs the [GitHub CLI](https://cli.github.com). No extra account is needed for shipline itself.
 
 ## Commands
 
@@ -67,7 +69,17 @@ Everything is optional.
 
 ## What it runs and reads
 
-shipline has no server and collects nothing. On your machine it runs these commands, all of them read-only:
+shipline has no server, collects nothing and sends nothing to its author.
+
+To follow your work, it looks at the following inside your session:
+
+- **Your prompts**, only to find a ticket number such as `ABC-12`
+- **Claude's tool calls and their results**, to notice edits, tests, commits, pushes, pull requests and tickets
+- **The names of your connected tools and Claude Code's language setting**
+
+The text itself is neither stored nor sent anywhere. Only what it finds is used: a ticket number is looked up in Linear, and a pull request on GitHub.
+
+On your machine it runs these commands, all of them read-only:
 
 - `git rev-parse` for the branch
 - `gh pr view`, `gh run list` and a `gh api graphql` query for pull request, CI and deployments, if you have the [GitHub CLI](https://cli.github.com)
@@ -76,6 +88,20 @@ shipline has no server and collects nothing. On your machine it runs these comma
 It reads Linear through the connection you already have in Claude Code. It writes to Linear only when you change a status or priority or send a comment in the ticket panel. Team keys and the workspace address are remembered on your machine.
 
 Claude also gets one small tool, `band`, to show up to two badges such as "3 agents". They disappear with your next message.
+
+The commands above reach GitHub and Laravel Cloud with the login you already have there. shipline never reads or stores those credentials.
+
+## If something is missing
+
+| What you see | What helps |
+| --- | --- |
+| No band | Run `/shipline`. It shows or hides the band and prints its state. After installing, start a new session or run `/reload-plugins`. |
+| No pull request or CI | Run `gh auth status` in your shell. shipline needs the GitHub CLI with a login. |
+| No ticket title or status | Check that Linear is connected in Claude Code. `/shipline` prints the last error. |
+| A ticket number is not recognized | Add its project key to `ticket_prefixes`. |
+| No deployments | GitHub needs the GitHub CLI, Laravel Cloud needs its own CLI with a login. |
+
+More help is in the [docs](https://docs.hausdorf.dev/shipline/help).
 
 ## Development
 
@@ -95,7 +121,7 @@ All texts live in [`hooks/locales`](hooks/locales). To add a language, copy `en.
 
 ## Help and contributions
 
-Questions, bugs and ideas are welcome as [issues](https://github.com/leonhausdorf/shipline/issues). shipline is free and maintained by Leon Hausdorf.
+Questions, bugs and ideas are welcome as [issues](https://github.com/leonhausdorf/shipline/issues). Please report security problems privately, as described in [SECURITY.md](SECURITY.md). shipline is free and maintained by Leon Hausdorf.
 
 ## License
 

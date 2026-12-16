@@ -1,6 +1,6 @@
 {
   "name": "shipline",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work",
   "author": {
     "name": "Leon Hausdorf",
@@ -20,6 +20,13 @@
     "english"
   ],
   "types": "./types/index.d.ts",
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "cloud.laravel.com",
+      "mcp.linear.app"
+    ]
+  },
   "userConfig": {
     "language": {
       "type": "string",
