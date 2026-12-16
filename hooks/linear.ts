@@ -71,6 +71,7 @@ export function issueOf(payload: unknown): Issue {
     slaBreachesAt: orNull(raw.slaBreachesAt),
     blockedBy: rowsOf(relations.blockedBy, 'blockedBy').map(one => clean(one.id)).filter(id => id !== ''),
     release: release === undefined ? null : orNull(release.version) ?? orNull(release.name),
+    cycleId: orNull(raw.cycleId),
   }
 }
 
@@ -132,6 +133,16 @@ export function shortDate(iso: string): string {
 export function startPrompt(issue: IssueRow): string {
   const { continueTicket, startTicket } = t().prompt
   return (issue.statusType === 'started' ? continueTicket : startTicket)(issue.id, issue.title)
+}
+
+/** Name of the cycle with this id from list_cycles: its own name, else its number. */
+export function cycleName(payload: unknown, id: string, word: (number: number) => string): string | null {
+  const one = rowsOf(payload, 'cycles').find(row => clean(row.id) === id)
+  if (one === undefined) {
+    return null
+  }
+  const name = clean(one.name)
+  return name !== '' ? name : typeof one.number === 'number' ? word(one.number) : null
 }
 
 /** Team keys from one page of list_teams, plus the cursor to the next. */

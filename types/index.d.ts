@@ -63,6 +63,8 @@ export type Issue = IssueRow & {
   blockedBy: string[]
   /** Version of the release the ticket ships with, the open one first. */
   release: string | null
+  /** Cycle the ticket is planned in; its name is in Latest.cycle. */
+  cycleId: string | null
 }
 
 export type IssueComment = { author: string; body: string; at: string }
@@ -76,6 +78,8 @@ export type Latest = {
   comment: IssueComment | null
   children: { done: number; total: number } | null
   openBlockers: string[]
+  /** "Zyklus 51" or the cycle's own name. */
+  cycle: string | null
 }
 
 /** What the ticket panel shows; the ticket data itself is in `issue`. */

@@ -54,14 +54,14 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
 
 /** A ticket preview in the compact style of Linear, drawn by register.tsx. */
 export type Preview = {
-  /** "WEB-42 · Web", small above the title. */
-  kicker: string
-  /** What a click does, small and right-aligned next to the kicker. */
+  /** Head as in the band: priority icon, number, status icon and status written out. */
+  head: { priority: string; id: string; statusIcon: string; status: string }
+  /** What a click does, small and right-aligned in the head. */
   hint: string
   title: string
   /** What stops or rushes the work, only when it applies. */
   alerts: readonly { text: string; tone: 'warning' | 'error' }[]
-  /** Status, priority, assignee, then sub-issues, due date and release when there are any. */
+  /** Assignee, then due date, release or cycle and sub-issues when there are any. */
   chips: readonly Drawn[]
   description: string
   comment: { avatar: string; author: string; when: string; text: string } | null
@@ -77,6 +77,7 @@ const line16 = (body: string): string => svg16(`<g transform="translate(2 2)" st
 const UNASSIGNED = svg16('<circle cx="8" cy="8" r="6.2" stroke="#8b949e" stroke-width="1.4" stroke-dasharray="2.2 1.8"/>', '')
 const CALENDAR = line16('<rect x="1" y="2" width="10" height="9" rx="1.6"/><path d="M1 5h10M4 .8v2.4M8 .8v2.4"/>')
 const RELEASE = line16('<path d="M1.2 1.2h4.6l5 5-4.6 4.6-5-5ZM3.7 3.7v.1"/>')
+const CYCLE = line16('<path d="M10.4 4.2A4.8 4.8 0 1 0 10.8 7"/><path d="M10.8 1.6v2.8H8"/>')
 
 /** Sub-issues as in Linear: a ring that fills up, a full one with a check mark. */
 function subIssueIcon(done: number, total: number): string {
@@ -143,21 +144,19 @@ export function alertsOf(issue: Issue, latest: Latest | null, now: number): Prev
 export function ticketPreview(issue: Issue, latest: Latest | null, opens: 'panel' | 'browser', now: number): Preview {
   const say = t().card
   const own = latest !== null && latest.of === issue.id ? latest : null
-  const priority = issue.priority === 0 ? null : say.priorities[issue.priority]
   const children = own?.children ?? null
   const isDueLater = issue.dueDate !== null && issue.dueDate > dayOf(now)
+  const cycle = own?.cycle ?? null
   const chips = [
-    chipSvg(statusIcon(issue), issue.status, `${say.status}: ${issue.status}`),
-    ...(priority === undefined || priority === null ? [] : [chipSvg(priorityIcon(issue.priority), priority, `${say.priority}: ${priority}`)]),
     issue.assignee === null ? chipSvg(UNASSIGNED, say.unassigned, say.unassigned) : chipSvg(avatarSvg(issue.assignee), issue.assignee, issue.assignee),
-    ...(children === null || children.total === 0 ? [] : [chipSvg(subIssueIcon(children.done, children.total), `${children.done}/${children.total}`, say.subIssues(children.done, children.total))]),
     ...(isDueLater ? [chipSvg(CALENDAR, shortDay(issue.dueDate!), say.due(shortDay(issue.dueDate!)))] : []),
-    ...(issue.release === null ? [] : [chipSvg(RELEASE, issue.release, say.release(issue.release))]),
+    ...(issue.release !== null ? [chipSvg(RELEASE, issue.release, say.release(issue.release))] : cycle !== null ? [chipSvg(CYCLE, cycle, cycle)] : []),
+    ...(children === null || children.total === 0 ? [] : [chipSvg(subIssueIcon(children.done, children.total), `${children.done}/${children.total}`, say.subIssues(children.done, children.total))]),
   ]
   const comment = own?.comment ?? null
   const words = comment === null ? '' : cutWords(plainText(comment.body), PREVIEW.comment)
   return {
-    kicker: issue.team === '' ? issue.id : `${issue.id} · ${issue.team}`,
+    head: { priority: priorityIcon(issue.priority), id: issue.id, statusIcon: statusIcon(issue), status: issue.status },
     hint: opens === 'panel' ? say.clickPanel : say.clickBrowser,
     title: cutWords(issue.title, PREVIEW.title),
     alerts: alertsOf(issue, own, now),

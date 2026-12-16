@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { densityFor, titleRoom, viewOf } from './layout'
 import { alertsOf, ticketPreview } from './cards'
-import { commentsOf, createdIn, cutWords, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
+import { commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
 import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
 
@@ -96,7 +96,7 @@ describe('Responses from Linear', () => {
 describe('Ticket preview', () => {
   const NOW = Date.parse('2026-12-16T12:00:00')
   const base = issueOf({ ...ISSUE, assignee: { name: 'Mara Lindholt' }, updatedAt: '2026-12-15T10:00:00Z' })
-  const latest = (over = {}) => ({ of: 'ABC-12', updatedAt: base.updatedAt, at: NOW, comment: null, children: null, openBlockers: [], ...over })
+  const latest = (over = {}) => ({ of: 'ABC-12', updatedAt: base.updatedAt, at: NOW, comment: null, children: null, openBlockers: [], cycle: null, ...over })
 
   test('reads due date, SLA, blockers and release', async () => {
     const issue = issueOf({
@@ -137,18 +137,26 @@ describe('Ticket preview', () => {
     expect(alertsOf({ ...base, statusType: 'completed', dueDate: '2026-12-01' }, latest(), NOW)).toEqual([])
   })
 
-  test('chips: status, priority, assignee, then what there is', async () => {
+  test('head as in the band, then assignee, due date, release or cycle, sub-issues', async () => {
     const plain = ticketPreview(base, latest(), 'panel', NOW)
-    expect(plain.chips.map(chip => chip.alt)).toEqual(['Status: In Progress', 'Priorität: Hoch', 'Mara Lindholt'])
-    expect(plain.kicker).toBe('ABC-12 · Webshop')
+    expect(plain.head.id).toBe('ABC-12')
+    expect(plain.head.status).toBe('In Progress')
+    expect(plain.head.priority).toContain('Priorität: Hoch')
+    expect(plain.chips.map(chip => chip.alt)).toEqual(['Mara Lindholt'])
     expect(plain.hint).toBe('Klick: Seitenbereich')
     expect(plain.comment).toBe(null)
-    const full = ticketPreview({ ...base, assignee: null, priority: 0, dueDate: '2026-12-20', release: '1.4.0' }, latest({ children: { done: 2, total: 5 }, comment: { author: 'Jonas Vehrkamp', body: '**Geht** jetzt', at: '2026-12-15T14:02:00Z' } }), 'browser', NOW)
-    expect(full.chips.map(chip => chip.alt)).toEqual(['Status: In Progress', 'Niemand zuständig', '2 von 5 Unteraufgaben erledigt', 'Fällig am 20. Dez.', 'Release 1.4.0'])
+    expect(ticketPreview({ ...base, priority: 0 }, latest(), 'panel', NOW).head.priority).toBe('')
+    const full = ticketPreview({ ...base, assignee: null, dueDate: '2026-12-20', release: '1.4.0' }, latest({ children: { done: 2, total: 5 }, comment: { author: 'Jonas Vehrkamp', body: '**Geht** jetzt', at: '2026-12-15T14:02:00Z' } }), 'browser', NOW)
+    expect(full.chips.map(chip => chip.alt)).toEqual(['Niemand zuständig', 'Fällig am 20. Dez.', 'Release 1.4.0', '2 von 5 Unteraufgaben erledigt'])
     expect(full.comment?.text).toBe('Geht jetzt')
     expect(full.hint).toBe('Klick: Browser')
+    // Without a release the cycle stands in its place.
+    expect(ticketPreview({ ...base, cycleId: 'c1' }, latest({ cycle: 'Zyklus 51' }), 'panel', NOW).chips.map(chip => chip.alt)).toEqual(['Mara Lindholt', 'Zyklus 51'])
+    expect(cycleName({ cycles: [{ id: 'c1', number: 51, name: null }] }, 'c1', n => `Zyklus ${n}`)).toBe('Zyklus 51')
+    expect(cycleName([{ id: 'c1', number: 51, name: 'Endspurt' }], 'c1', n => `Zyklus ${n}`)).toBe('Endspurt')
+    expect(cycleName([], 'c1', n => `Zyklus ${n}`)).toBe(null)
     // Data of another ticket is not used.
-    expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), 'panel', NOW).chips.length).toBe(3)
+    expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), 'panel', NOW).chips.length).toBe(1)
   })
 })
 

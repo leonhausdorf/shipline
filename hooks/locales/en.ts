@@ -202,6 +202,7 @@ export const en = {
     due: (day: string) => `Due ${day}`,
     subIssues: (done: number, total: number) => `${done} of ${total} sub-issues done`,
     release: (version: string) => `Release ${version}`,
+    cycle: (number: number) => `Cycle ${number}`,
     unassigned: 'Unassigned',
     opensPr: 'Opens the pull request in the browser',
     openInBrowser: 'Open in browser',

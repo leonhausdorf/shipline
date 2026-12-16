@@ -27,6 +27,7 @@ import { priorityIcon, statusIcon } from './icons'
 import {
   commentsOf,
   createdIn,
+  cycleName,
   cut,
   isLinearTicket,
   issueOf,
@@ -470,8 +471,8 @@ async function refreshIssue($: EngineInterface): Promise<void> {
     return
   }
   try {
-    // Relations and releases need two flags that older Linear servers may not know; then without them.
-    const payload = await linear($, 'get_issue', { id: ticket, includeRelations: true, includeReleases: true }).catch(() => linear($, 'get_issue', { id: ticket }))
+    // Relations, releases and the cycle need fields that older Linear servers may not know; then without them.
+    const payload = await linear($, 'get_issue', { id: ticket, fields: ISSUE_FIELDS }).catch(() => linear($, 'get_issue', { id: ticket }))
     const issue = issueOf(payload)
     if ((await readProgress($)).ticket === ticket) {
       await learnWorkspace($, issue.url)
@@ -483,6 +484,9 @@ async function refreshIssue($: EngineInterface): Promise<void> {
     await update($, faultAtom, () => messageOf(error))
   }
 }
+
+/** What the band and its preview read from a ticket. */
+const ISSUE_FIELDS = ['id', 'title', 'description', 'status', 'statusType', 'priority', 'url', 'team', 'assignee', 'updatedAt', 'dueDate', 'slaHighRiskAt', 'slaBreachesAt', 'relations', 'releases', 'cycleId']
 
 /** Sub-issues and blockers change without touching the ticket, so they are read again after this long. */
 const LATEST_MS = 5 * 60_000
@@ -498,10 +502,11 @@ async function refreshLatest($: EngineInterface, issue: Issue): Promise<void> {
     return
   }
   try {
-    const [comments, children, blockers] = await Promise.all([
+    const [comments, children, blockers, cycles] = await Promise.all([
       linear($, 'list_comments', { issueId: issue.id, limit: 20, orderBy: 'createdAt' }),
       linear($, 'list_issues', { parentId: issue.id, limit: 100 }).catch(() => null),
       Promise.all(issue.blockedBy.slice(0, 3).map(id => linear($, 'get_issue', { id }).then(issueOf).catch(() => null))),
+      issue.cycleId === null || issue.release !== null || issue.team === '' ? null : linear($, 'list_cycles', { teamId: issue.team }).catch(() => null),
     ])
     const rows = children === null ? null : issuesOf(children)
     await update($, latestAtom, () => ({
@@ -512,6 +517,7 @@ async function refreshLatest($: EngineInterface, issue: Issue): Promise<void> {
       children: rows === null ? null : { done: rows.filter(row => DONE_TYPES.includes(row.statusType)).length, total: rows.length },
       // A blocker that could not be read counts as open: better one warning too many than a missed one.
       openBlockers: issue.blockedBy.slice(0, 3).filter((id, index) => blockers[index] === null || !DONE_TYPES.includes(blockers[index]!.statusType)),
+      cycle: cycles === null || issue.cycleId === null ? null : cycleName(cycles, issue.cycleId, t().card.cycle),
     }))
   } catch {
     await update($, latestAtom, () => null)
@@ -982,11 +988,16 @@ export const register: Register = (on, options) => {
       const previewBody = (p: Preview): RenderChildren => (
         <Box key="preview" flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
           <Box flexDirection="column" rowGap={0.4}>
-            <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-              <Text size="caption" dimColor>{p.kicker}</Text>
+            <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
+              <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt="" width={16} height={16} />}
+                <Text size="footnote" weight="medium">{p.head.id}</Text>
+                <Svg source={themed(p.head.statusIcon)} alt="" width={16} height={16} />
+                <Text size="footnote" dimColor>{p.head.status}</Text>
+              </Box>
               <Text size="caption" dimColor>{p.hint}</Text>
             </Box>
-            <Text weight="semibold">{p.title}</Text>
+            <Text size="heading" weight="semibold">{p.title}</Text>
             {p.alerts.length === 0 ? null : (
               <Box flexDirection="column" rowGap={0.4}>
                 {p.alerts.map((alert, index) => (

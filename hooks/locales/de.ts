@@ -186,6 +186,7 @@ export const de: Messages = {
     due: day => `Fällig am ${day}`,
     subIssues: (done, total) => `${done} von ${total} Unteraufgaben erledigt`,
     release: version => `Release ${version}`,
+    cycle: number => `Zyklus ${number}`,
     unassigned: 'Niemand zuständig',
     opensPr: 'Öffnet den Pull Request im Browser',
     openInBrowser: 'Im Browser öffnen',
