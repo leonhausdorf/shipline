@@ -6,6 +6,10 @@ remain under their own license, the MIT License printed below.
 - Tabler Icons, Copyright (c) 2020-2026 Paweł Kuna, https://github.com/tabler/tabler-icons
 - Octicons, Copyright (c) 2026 GitHub Inc., https://github.com/primer/octicons
 
+The logos of GitHub, GitLab and Linear in the ticket preview are taken from Simple Icons
+(https://simpleicons.org), dedicated to the public domain under CC0 1.0 Universal. The marks
+remain trademarks of their owners; shipline uses them only to link to the respective service.
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of

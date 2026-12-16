@@ -121,18 +121,17 @@ const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9
 const COPY_ICON = footIcon('<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.5-1.4-1.4-1.4H3.6c-.9 0-1.4.5-1.4 1.4v5.8c0 .9.5 1.4 1.4 1.4h1.6"/>')
 /** Hover group of the commit in the preview's footer: copying shows while the pointer is on it. */
 const COMMIT_SCOPE = 'shipline-commit'
-const brand = (body: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">${body}</svg>`
-/** Marks of the hosts in one quiet color, as the other icons; an unknown host gets a repository. */
-const GITHUB_ICON = brand('<path fill="#e6edf3" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>')
-const GITLAB_ICON = brand('<path fill="#e6edf3" d="m8 14.6-2.7-8.2h5.4ZM8 14.6 1.6 6.4h3.7ZM1.6 6.4l-.8 2.5c-.1.3 0 .6.3.8L8 14.6ZM1.6 6.4h3.7L3.7 1.5c-.1-.3-.5-.3-.6 0ZM8 14.6l2.7-8.2h3.7ZM14.4 6.4l.8 2.5c.1.3 0 .6-.3.8L8 14.6ZM14.4 6.4h-3.7l1.6-4.9c.1-.3.5-.3.6 0Z"/>')
+/** Marks of the hosts in one quiet color, as the other icons, from Simple Icons (CC0, see THIRD_PARTY_NOTICES.md). */
+const brand = (d: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path fill="#e6edf3" d="${d}"/></svg>`
+const GITHUB_ICON = brand('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12')
+const GITLAB_ICON = brand('m23.6004 9.5927-.0337-.0862L20.3.9814a.851.851 0 0 0-.3362-.405.8748.8748 0 0 0-.9997.0539.8748.8748 0 0 0-.29.4399l-2.2055 6.748H7.5375l-2.2057-6.748a.8573.8573 0 0 0-.29-.4412.8748.8748 0 0 0-.9997-.0537.8585.8585 0 0 0-.3362.4049L.4332 9.5015l-.0325.0862a6.0657 6.0657 0 0 0 2.0119 7.0105l.0113.0087.03.0213 4.976 3.7264 2.462 1.8633 1.4995 1.1321a1.0085 1.0085 0 0 0 1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z')
+const LINEAR_ICON = brand('M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z')
 const REPO_ICON = footIcon('<path d="M3 2.6c0-.7.5-1.2 1.2-1.2H13v10.4H4.2c-.7 0-1.2.5-1.2 1.2V2.6Zm0 10.4c0 .7.5 1.2 1.2 1.2H13M6 4.4h4"/>')
-const LINEAR_ICON = brand('<path fill="#e6edf3" d="M1.22 9.6 6.4 14.78A7.03 7.03 0 0 1 1.22 9.6ZM1 7.82 8.18 15c.6-.04 1.18-.15 1.73-.33L1.33 6.09c-.18.55-.29 1.13-.33 1.73Zm.88-3.23 9.53 9.53c.45-.25.87-.55 1.25-.89L2.77 3.34c-.34.38-.64.8-.89 1.25ZM3.86 2.33A7 7 0 1 1 13.67 12.14Z"/>')
 const hostIcon = (host: string): string => (host === 'GitHub' ? GITHUB_ICON : host === 'GitLab' ? GITLAB_ICON : REPO_ICON)
 const COPIED_ICON = footIcon('<path d="m3.4 8.4 3 3 6.2-6.6" stroke="#3fb950" stroke-width="1.6"/>')
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
-const GAP_4PX = 4 / 7.5
 const GAP_6PX = 6 / 7.5
 const GAP_12PX = 12 / 7.5
 const cardLine = (body: string): string =>
@@ -1034,6 +1033,30 @@ export const register: Register = (on, options) => {
       // Ticket preview in the compact style of Linear: groups 16 px apart, small type for everything
       // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
+      // A logo that opens its page. The app allows no Svg inside a Link, so the link lies over the logo as
+      // transparent figure spaces and ends in an arrow: always shown, or only while the pointer is on it. The arrow
+      // keeps its place either way, so nothing moves.
+      const iconLink = (icon: string, href: string, alt: string, scope: string, arrow: 'always' | 'hover'): RenderChildren => (
+        <Box flexDirection="row" alignItems="center" hover={{ scope }}>
+          <Svg source={themed(icon)} alt={alt} width={16} height={16} />
+          <Box marginLeft={-16 / 7.5}>
+            <Link href={href}>
+              <Text size="caption" weight="semibold" color={CLEAR}>
+                {'\u2007\u2007\u2007'}
+              </Text>
+              {arrow === 'always' ? (
+                <Text size="caption" weight="semibold" dimColor hover={{ scope, color: 'text' }}>
+                  ↗
+                </Text>
+              ) : (
+                <Text size="caption" weight="semibold" color={CLEAR} hover={{ scope, color: 'text' }}>
+                  ↗
+                </Text>
+              )}
+            </Link>
+          </Box>
+        </Box>
+      )
       const previewBody = (p: Preview): RenderChildren => (
         // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
         // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
@@ -1076,15 +1099,7 @@ export const register: Register = (on, options) => {
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
                   {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
                   {commit === null ? null : <Text size="caption" mono dimColor>{commit.short}</Text>}
-                  {/* The app allows no Svg inside a Link: the logo sits right before the word that opens. */}
-                  {commit === null || commit.url === null || commit.host === null ? null : (
-                    <Box flexDirection="row" alignItems="center" columnGap={GAP_4PX}>
-                      <Svg source={themed(hostIcon(commit.host))} alt="" width={16} height={16} />
-                      <Link href={commit.url}>
-                        <Text size="caption" weight="medium">{`${commit.host} ↗`}</Text>
-                      </Link>
-                    </Box>
-                  )}
+                  {commit === null || commit.url === null || commit.host === null ? null : iconLink(hostIcon(commit.host), commit.url, t().card.openOn(commit.host), 'shipline-host', 'hover')}
                   {commit === null ? null : (
                     <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
                       <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
@@ -1093,14 +1108,7 @@ export const register: Register = (on, options) => {
                     </Box>
                   )}
                 </Box>
-                {p.url === '' ? null : (
-                  <Box flexDirection="row" alignItems="center" columnGap={GAP_4PX}>
-                    <Svg source={themed(LINEAR_ICON)} alt="" width={16} height={16} />
-                    <Link href={p.url}>
-                      <Text size="caption" weight="medium">Linear ↗</Text>
-                    </Link>
-                  </Box>
-                )}
+                {p.url === '' ? null : iconLink(LINEAR_ICON, p.url, t().card.openOn('Linear'), 'shipline-linear', 'always')}
               </Box>
             </Box>
           )}

@@ -46,7 +46,11 @@ function draw(node, inCard) {
       if (p.mono) style += 'font-family:"Cascadia Mono",Consolas,monospace;'
       if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
       if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
-      return `<span class="t" style="${style}">${draw(kids, inCard)}</span>`
+      // Hover colors of a group are kept aside, so the grid view can show the pointed-at state.
+      // The engine puts hover on the node, as for Boxes.
+      const hov = node.hover ?? p.hover
+      const lit = hov?.color ? ` data-hover="${esc(COLORS[hov.color] ?? hov.color)}"` : ''
+      return `<span class="t"${lit} style="${style}">${draw(kids, inCard)}</span>`
     }
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
@@ -362,8 +366,13 @@ window.focus = (anchors, grid) => {
   const picked = [...document.querySelectorAll('#cards figure')].filter(f => keys.some(k => f.querySelector('figcaption').textContent.endsWith(` · ${k}`)))
   const host = document.getElementById('focus')
   host.innerHTML = picked.map(f => f.outerHTML).join('')
-  // The gallery cards already carry their guides; the clean view drops them with the grid.
+  // The gallery cards already carry their guides; the clean view drops them with the grid. The grid view shows the
+  // pointed-at state: hover colors applied, revealed parts visible.
   if (!grid) host.querySelectorAll('.cg, .guide').forEach(g => g.remove())
+  else {
+    host.querySelectorAll('[data-hover]').forEach(t => (t.style.color = t.dataset.hover))
+    host.querySelectorAll('.reveal').forEach(r => (r.style.display = 'flex'))
+  }
   return picked.length
 }
 
