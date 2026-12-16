@@ -1255,13 +1255,14 @@ export const register: Register = (on, options) => {
         </Box>
       )
       // Fixed grid of all cards: 24 px icon column, next to it text at 264 px, rows of 20 px.
-      // Spacing per level: 4 px heading to text, 8 px between list items, 25 px between sections with a line in the middle.
+      // Spacing per level, the rhythm of the ticket preview: 6 px heading to text and between list items, 25 px between
+      // sections with a line in the middle (SHIP-28).
       const row = (icon: string, alt: string, children: RenderChildren): RenderChildren => (
         <Box flexDirection="row" alignItems="flex-start">
           <Box flexShrink={0}>
             <Svg source={themed(icon)} alt={alt} width={24} height={20} />
           </Box>
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} rowGap={0.4}>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} rowGap={0.6}>
             {children}
           </Box>
         </Box>
@@ -1269,7 +1270,7 @@ export const register: Register = (on, options) => {
       const planList = (items: Card['plan']): RenderChildren => {
         const { rows, before, after } = planRows(items ?? [])
         return (
-          <Box flexDirection="column" rowGap={0.8}>
+          <Box flexDirection="column" rowGap={0.6}>
             {[
           before === 0 ? null : row(PLAN_ICON.done, t().card.item.done, <Text dimColor>{t().card.more(before)}</Text>),
           ...rows.map(item =>
