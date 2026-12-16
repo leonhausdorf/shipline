@@ -128,7 +128,8 @@ export function chipSvg(icon: string, text: string, alt: string, tone: 'neutral'
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${CHIP_HEIGHT}" viewBox="0 0 ${width} ${CHIP_HEIGHT}">` +
     `<title>${escape(alt)}</title><rect x="0.5" y="0.5" width="${width - 1}" height="${CHIP_HEIGHT - 1}" rx="6" fill="${ink}" fill-opacity="0.14" stroke="${ink}" stroke-opacity="${tone === 'neutral' ? 0.22 : 0.4}"/>` +
-    (icon === '' ? '' : placed(icon, 5, 3, 14)) +
+    // In a colored chip the icon takes the color too: grey strokes and fills become the tone's.
+    (icon === '' ? '' : placed(tone === 'neutral' ? icon : icon.replaceAll('#8b949e', ink), 5, 3, 14)) +
     // y measured: 9.4 puts the middle of the capitals on the middle of the chip (10).
     `<text x="${start}" y="9.4" dominant-baseline="central" fill="${words}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
   return { source, width, alt }

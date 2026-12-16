@@ -140,6 +140,8 @@ describe('Ticket preview', () => {
     const red = ticketPreview({ ...base, dueDate: '2026-12-14' }, latest(), NOW).chips[1]!.source
     expect(red).toContain('#f85149')
     expect(red).toContain('Überfällig · 2 Tage')
+    // The icon of a colored chip takes its color: no grey left.
+    expect(red.includes('#8b949e')).toBe(false)
     // A closed ticket warns about nothing.
     expect(alts({ ...base, statusType: 'completed', dueDate: '2026-12-01', slaBreachesAt: '2026-12-01T00:00:00' })).toEqual(['Mara Lindholt'])
   })

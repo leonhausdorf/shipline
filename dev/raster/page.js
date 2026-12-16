@@ -30,7 +30,8 @@ function draw(node, inCard) {
     case 'Svg':
       return `<span class="svg" style="width:${p.width}px;height:${p.height}px">${p.source}</span>`
     case 'Link':
-      return `<a href="#">${draw(kids, inCard)}</a>`
+      // A link holding an Svg draws as a small inline row, icon and text centred.
+      return JSON.stringify(kids).includes('"type":"Svg"') ? `<a href="#" class="iconlink">${draw(kids, inCard)}</a>` : `<a href="#">${draw(kids, inCard)}</a>`
     case 'Button': {
       // A Button holding an Svg or a Box is a card in the app: drawn without its frame, hover on the content.
       const isCard = JSON.stringify(kids).includes('"type":"Svg"') || JSON.stringify(kids).includes('"type":"Box"')
@@ -49,6 +50,10 @@ function draw(node, inCard) {
     }
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
+      // A Box revealed by a hover group (scope) stays hidden in the still picture.
+      if (p.display === 'none' && hover.display === 'flex' && hover.scope) {
+        return `<span class="reveal" style="display:none">${draw(kids, inCard)}</span>`
+      }
       if (p.position === 'absolute' && p.display === 'none' && hover.display === 'flex') {
         return `<div class="card" style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
       }

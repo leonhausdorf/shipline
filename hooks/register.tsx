@@ -119,10 +119,20 @@ const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
 const COPY_ICON = footIcon('<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.5-1.4-1.4-1.4H3.6c-.9 0-1.4.5-1.4 1.4v5.8c0 .9.5 1.4 1.4 1.4h1.6"/>')
+/** Hover group of the commit in the preview's footer: copying shows while the pointer is on it. */
+const COMMIT_SCOPE = 'shipline-commit'
+const brand = (body: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">${body}</svg>`
+/** Marks of the hosts in one quiet color, as the other icons; an unknown host gets a repository. */
+const GITHUB_ICON = brand('<path fill="#e6edf3" d="M8 0c4.42 0 8 3.58 8 8a8.01 8.01 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A8 8 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/>')
+const GITLAB_ICON = brand('<path fill="#e6edf3" d="m8 14.6-2.7-8.2h5.4ZM8 14.6 1.6 6.4h3.7ZM1.6 6.4l-.8 2.5c-.1.3 0 .6.3.8L8 14.6ZM1.6 6.4h3.7L3.7 1.5c-.1-.3-.5-.3-.6 0ZM8 14.6l2.7-8.2h3.7ZM14.4 6.4l.8 2.5c.1.3 0 .6-.3.8L8 14.6ZM14.4 6.4h-3.7l1.6-4.9c.1-.3.5-.3.6 0Z"/>')
+const REPO_ICON = footIcon('<path d="M3 2.6c0-.7.5-1.2 1.2-1.2H13v10.4H4.2c-.7 0-1.2.5-1.2 1.2V2.6Zm0 10.4c0 .7.5 1.2 1.2 1.2H13M6 4.4h4"/>')
+const LINEAR_ICON = brand('<path fill="#e6edf3" d="M1.22 9.6 6.4 14.78A7.03 7.03 0 0 1 1.22 9.6ZM1 7.82 8.18 15c.6-.04 1.18-.15 1.73-.33L1.33 6.09c-.18.55-.29 1.13-.33 1.73Zm.88-3.23 9.53 9.53c.45-.25.87-.55 1.25-.89L2.77 3.34c-.34.38-.64.8-.89 1.25ZM3.86 2.33A7 7 0 1 1 13.67 12.14Z"/>')
+const hostIcon = (host: string): string => (host === 'GitHub' ? GITHUB_ICON : host === 'GitLab' ? GITLAB_ICON : REPO_ICON)
 const COPIED_ICON = footIcon('<path d="m3.4 8.4 3 3 6.2-6.6" stroke="#3fb950" stroke-width="1.6"/>')
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
+const GAP_4PX = 4 / 7.5
 const GAP_6PX = 6 / 7.5
 const GAP_12PX = 12 / 7.5
 const cardLine = (body: string): string =>
@@ -1062,27 +1072,35 @@ export const register: Register = (on, options) => {
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
               <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
               <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
-                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                {/* Commit, its host as an icon button, and copying the hash only while the pointer is on the commit. */}
+                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
                   {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
                   {commit === null ? null : <Text size="caption" mono dimColor>{commit.short}</Text>}
+                  {/* The app allows no Svg inside a Link: the logo sits right before the word that opens. */}
+                  {commit === null || commit.url === null || commit.host === null ? null : (
+                    <Box flexDirection="row" alignItems="center" columnGap={GAP_4PX}>
+                      <Svg source={themed(hostIcon(commit.host))} alt="" width={16} height={16} />
+                      <Link href={commit.url}>
+                        <Text size="caption" weight="medium">{`${commit.host} ↗`}</Text>
+                      </Link>
+                    </Box>
+                  )}
                   {commit === null ? null : (
-                    <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
-                      <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
-                    </Button>
+                    <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
+                      <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
+                        <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
+                      </Button>
+                    </Box>
                   )}
                 </Box>
-                <Box flexDirection="row" alignItems="center" columnGap={GAP_12PX}>
-                  {commit === null || commit.url === null || commit.host === null ? null : (
-                    <Link href={commit.url}>
-                      <Text size="caption" weight="medium">{`${commit.host} ↗`}</Text>
-                    </Link>
-                  )}
-                  {p.url === '' ? null : (
+                {p.url === '' ? null : (
+                  <Box flexDirection="row" alignItems="center" columnGap={GAP_4PX}>
+                    <Svg source={themed(LINEAR_ICON)} alt="" width={16} height={16} />
                     <Link href={p.url}>
                       <Text size="caption" weight="medium">Linear ↗</Text>
                     </Link>
-                  )}
-                </Box>
+                  </Box>
+                )}
               </Box>
             </Box>
           )}
