@@ -3,9 +3,10 @@
 // Pure functions without $.
 
 import type { Badge, Deploy, Issue, IssueComment, IssueRow, PlanItem, PrState, PullRequest } from '../types'
-import { badgeIcon, cardIcon, ciIcon, flowIcon, progressGlyph } from './badges'
+import { avatarSvg, badgeIcon, cardIcon, chipSvg, ciIcon, flowIcon, progressGlyph } from './badges'
+import type { Drawn } from './badges'
 import type { Flow, FlowMark } from './flow'
-import { cardGlyph, priorityIcon, statusIcon } from './icons'
+import { cardGlyph, priorityIcon, statusIcon, svg16 } from './icons'
 import { t } from './i18n'
 import { cutWords, plainText, shortDate } from './linear'
 import { prIcon } from './pr-icons'
@@ -13,8 +14,8 @@ import { prIcon } from './pr-icons'
 export type Section = {
   /** Svg in the icon column, 24 x 20 px. */
   icon: string
-  /** The value, bold. Without it the section is only the explanation. */
-  title?: string
+  /** The value, bold. */
+  title: string
   /** What it is, to its right: "Status", "Pull Request". */
   tag: string
   /** What the value means. */
@@ -51,26 +52,47 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
   }
 }
 
-/** Lengths of the preview at about 38 characters a line: two lines of title, three of description, two of comment. That keeps the card under 400 px. */
-const PREVIEW = { title: 80, description: 110, comment: 80 }
+/** A ticket preview in the compact style of Linear, drawn by register.tsx. */
+export type Preview = {
+  /** "WEB-42 · Web", small above the title. */
+  kicker: string
+  title: string
+  /** Status, priority and assignee as chips in one row. */
+  chips: readonly Drawn[]
+  description: string
+  comment: { avatar: string; author: string; when: string; text: string } | null
+  /** What a click does. Linear itself is one click away on the ticket number. */
+  click: string
+}
 
 /**
- * Preview of a Linear ticket on its number and on its title: what it is, where it stands, what it is about,
- * what happened last and what a click does. Empty parts drop out instead of showing a placeholder.
+ * Lengths at the sizes of the app: the title semibold at 14 px fits about 36 characters a line, the
+ * footnote text at 13 px about 44. Two lines of title, three of description, two of comment.
  */
-export function ticketPreview(issue: Issue, comment: IssueComment | null, opens: 'panel' | 'browser'): Card {
+const PREVIEW = { title: 70, description: 130, comment: 88 }
+
+const UNASSIGNED = svg16('<circle cx="8" cy="8" r="6.2" stroke="#8b949e" stroke-width="1.4" stroke-dasharray="2.2 1.8"/>', '')
+
+/**
+ * What is it, where does it stand, what is it about, what happened last, what does a click do.
+ * Empty parts drop out instead of showing a placeholder.
+ */
+export function ticketPreview(issue: Issue, comment: IssueComment | null, opens: 'panel' | 'browser'): Preview {
   const say = t().card
-  const facts = [issue.status, issue.priority === 0 ? null : say.priorities[issue.priority], issue.assignee ?? say.unassigned].filter(fact => fact !== null && fact !== '')
-  const description = cutWords(plainText(issue.description), PREVIEW.description)
+  const priority = issue.priority === 0 ? null : say.priorities[issue.priority]
+  const chips = [
+    chipSvg(statusIcon(issue), issue.status, `${say.status}: ${issue.status}`),
+    ...(priority === undefined || priority === null ? [] : [chipSvg(priorityIcon(issue.priority), priority, `${say.priority}: ${priority}`)]),
+    issue.assignee === null ? chipSvg(UNASSIGNED, say.unassigned, say.unassigned) : chipSvg(avatarSvg(issue.assignee), issue.assignee, issue.assignee),
+  ]
   const words = comment === null ? '' : cutWords(plainText(comment.body), PREVIEW.comment)
   return {
-    sections: [
-      { icon: cardGlyph(statusIcon(issue)), title: cutWords(issue.title, PREVIEW.title), tag: issue.id, text: facts.join(' · ') },
-      ...(description === '' ? [] : [{ icon: cardIcon('docs', 'neutral'), tag: '', text: description }]),
-      ...(comment === null || words === '' ? [] : [{ icon: cardIcon('note', 'neutral'), title: comment.author, tag: shortDate(comment.at), text: words }]),
-    ],
-    click: opens === 'panel' ? { text: say.opensPanel, detail: say.panelActions } : { text: say.opensTicket },
-    ...(opens === 'panel' && issue.url !== '' ? { link: { href: issue.url, label: say.openInLinear } } : {}),
+    kicker: issue.team === '' ? issue.id : `${issue.id} · ${issue.team}`,
+    title: cutWords(issue.title, PREVIEW.title),
+    chips,
+    description: cutWords(plainText(issue.description), PREVIEW.description),
+    comment: comment === null || words === '' ? null : { avatar: avatarSvg(comment.author), author: comment.author, when: shortDate(comment.at), text: words },
+    click: opens === 'panel' ? say.clickPanel : say.clickBrowser,
   }
 }
 

@@ -87,6 +87,48 @@ export function pillSvg(icon: string, text: string, fill: string, alt: string, a
   return { source, width, alt }
 }
 
+/** Height of a property chip in the ticket preview. */
+export const CHIP_HEIGHT = 20
+
+/** A 16 px icon (svg16) placed into another Svg at x, y with the given size. */
+function placed(icon: string, x: number, y: number, size: number): string {
+  return icon.replace(/^<svg\b[^>]*?width="16" height="16"/, `<svg x="${x}" y="${y}" width="${size}" height="${size}"`)
+}
+
+/**
+ * Property chip as in Linear: a quiet surface, the icon keeps its own color, the text stays readable.
+ * Without an icon the text starts at the edge.
+ */
+export function chipSvg(icon: string, text: string, alt: string): Drawn {
+  const textWidth = Math.ceil([...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0) * 0.97)
+  const start = icon === '' ? 8 : 24
+  const width = start + textWidth + 9
+  const source =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${CHIP_HEIGHT}" viewBox="0 0 ${width} ${CHIP_HEIGHT}">` +
+    `<title>${escape(alt)}</title><rect x="0.5" y="0.5" width="${width - 1}" height="${CHIP_HEIGHT - 1}" rx="6" fill="#8b949e" fill-opacity="0.14" stroke="#8b949e" stroke-opacity="0.22"/>` +
+    (icon === '' ? '' : placed(icon, 5, 3, 14)) +
+    `<text x="${start}" y="10.5" dominant-baseline="central" fill="#e6edf3" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
+  return { source, width, alt }
+}
+
+const AVATAR_FILLS = ['#8957e5', '#1f6feb', '#bf3989', '#2da44e', '#bc4c00', '#0969da', '#9a6700', '#cf222e']
+
+/** Round avatar with initials, the color fixed per name, as svg16 so chips and comments can place it. */
+export function avatarSvg(name: string): string {
+  const initials = name
+    .split(/\s+/)
+    .filter(part => part !== '')
+    .slice(0, 2)
+    .map(part => part[0]!.toUpperCase())
+    .join('')
+  const fill = AVATAR_FILLS[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR_FILLS.length]!
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">' +
+    `<title>${escape(name)}</title><circle cx="8" cy="8" r="8" fill="${fill}"/>` +
+    `<text x="8" y="8.4" text-anchor="middle" dominant-baseline="central" fill="#fff" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="7" font-weight="600">${escape(initials)}</text></svg>`
+  )
+}
+
 /**
  * Two facts in one badge: on the left icon and text with a straight right edge, a narrow gap,
  * on the right an icon in its own color that closes the badge with a round end.
@@ -308,8 +350,7 @@ export function cardSvg(path: string, fill: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="0 0 24 20"><g transform="translate(1 3) scale(1.1667)" ${marks(ink)}>${inked(path, ink)}</g></svg>`
 }
 const BRANCH_PATH = '<circle cx="3" cy="2.4" r="1.4"/><circle cx="3" cy="9.6" r="1.4"/><circle cx="9" cy="3.4" r="1.4"/><path d="M3 3.8v4.4M9 4.8c0 2-6 1.4-6 3.4"/>'
-const CARD_PATH = { ticket: ACTS.ticket.icon, branch: BRANCH_PATH, docs: ACTS.docs.icon, note: ACTS.note.icon }
-export const cardIcon = (icon: keyof typeof CARD_PATH, tone: BadgeTone): string => cardSvg(CARD_PATH[icon], TONE_FILL[tone])
+export const cardIcon = (icon: 'ticket' | 'branch', tone: BadgeTone): string => cardSvg(icon === 'branch' ? BRANCH_PATH : ACTS.ticket.icon, TONE_FILL[tone])
 export const ciIcon = (state: keyof typeof CI_MARK): string => cardSvg(CI_MARK[state].icon, CI_MARK[state].fill)
 export const badgeIcon = (badge: Badge): string => cardSvg(BADGE_PATH[badge.icon], TONE_FILL[badge.tone])
 export const flowIcon = (item: FlowItem): string => cardSvg(flowPath(item.icon), FLOW_FILL[item.tone])

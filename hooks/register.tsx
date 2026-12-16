@@ -11,11 +11,11 @@ import type { EngineInterface, Register, RenderChildren } from 'claude-code'
 import type { Deploy, Issue, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { densityFor, titleRoom, viewOf } from './layout'
 import type { Density, Parts, Tone, View, ViewStep } from './layout'
-import { BADGE_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
+import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
 import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, priorityCard, statusCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
-import type { Card } from './cards'
+import type { Card, Preview } from './cards'
 import { PR_COLOR, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
 import { fitDesktop } from './fit'
@@ -108,6 +108,11 @@ const REACH = { paddingY: 1, marginY: -1 }
 type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+/** One px line between the preview and its footer; the gaps around it come from the layout. */
+const HAIRLINE = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="1"><path d="M0 .5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+/** Gaps in app columns (7.5 px). */
+const GAP_4PX = 4 / 7.5
+const GAP_6PX = 6 / 7.5
 const cardLine = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="-1 -3 24 20" fill="none" stroke="#8b949e" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
 const CLICK_ICON = cardLine('<path d="m5.6 5.6 6.2 2.4-2.7 1.1L8 11.8zM3.9 1.3l.5 1.6M1.3 3.9l1.6.5M2 8.1l1.2-1.1M8.1 2 7 3.2"/>')
@@ -950,37 +955,50 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
-      // What a click does and where the link goes belong together: one section, 8 px apart like a list.
-      const actions = (card: Card): RenderChildren[] => {
-        const click = card.click === undefined ? null : row(CLICK_ICON, t().card.click, [<Text>{card.click.text}</Text>, card.click.detail === undefined ? null : <Text dimColor>{card.click.detail}</Text>])
-        const link = card.link === undefined ? null : row(LINK_ICON, '', <Link href={card.link.href}><Text>{card.link.label}</Text></Link>)
-        if (click !== null && link !== null) {
-          return [
-            <Box flexDirection="column" rowGap={0.8}>
-              {click}
-              {link}
-            </Box>,
-          ]
-        }
-        return [click, link].filter(part => part !== null)
-      }
+      // Ticket preview in the compact style of Linear: groups 12 px apart, inside 4 px, small type for everything
+      // that is not the title. Its own grid, checked by dev/raster: key "preview".
+      const previewBody = (p: Preview): RenderChildren => (
+        <Box key="preview" flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
+          <Box flexDirection="column" rowGap={0.2}>
+            <Text size="caption" dimColor>{p.kicker}</Text>
+            <Text weight="semibold">{p.title}</Text>
+          </Box>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_4PX} rowGap={0.4}>
+            {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
+          </Box>
+          {p.description === '' ? null : <Text size="footnote" dimColor>{p.description}</Text>}
+          {p.comment === null ? null : (
+            <Box flexDirection="column" rowGap={0.2}>
+              <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                <Svg source={p.comment.avatar} alt="" width={16} height={16} />
+                <Text size="footnote" weight="semibold">{p.comment.author}</Text>
+                <Text size="footnote" dimColor>{p.comment.when}</Text>
+              </Box>
+              <Text size="footnote" dimColor>{p.comment.text}</Text>
+            </Box>
+          )}
+          <Box flexDirection="column" rowGap={0.8}>
+            <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
+            <Text size="caption" dimColor>{p.click}</Text>
+          </Box>
+        </Box>
+      )
       const cardBody = (card: Card): RenderChildren => {
         const parts = [
           ...card.sections.map(part =>
             row(part.icon, '', [
-              part.title === undefined ? null : (
-                <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-                  <Text bold>{part.title}</Text>
-                  <Box flexShrink={0}>
-                    <Text dimColor>{part.tag}</Text>
-                  </Box>
+              <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+                <Text bold>{part.title}</Text>
+                <Box flexShrink={0}>
+                  <Text dimColor>{part.tag}</Text>
                 </Box>
-              ),
+              </Box>,
               part.text === undefined ? null : <Text dimColor>{part.text}</Text>,
             ]),
           ),
           card.plan === undefined ? null : planList(card.plan),
-          ...actions(card),
+          card.click === undefined ? null : row(CLICK_ICON, t().card.click, [<Text>{card.click.text}</Text>, card.click.detail === undefined ? null : <Text dimColor>{card.click.detail}</Text>]),
+          card.link === undefined ? null : row(LINK_ICON, '', <Link href={card.link.href}><Text>{card.link.label}</Text></Link>),
         ].filter(part => part !== null)
         return (
           <Box flexDirection="column" width={CARD_WIDTH / 7.5}>
@@ -1042,7 +1060,7 @@ export const register: Register = (on, options) => {
           : withCard('ticket-icon', draw(small(TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), t().card.ticket), 'ticket-icon', 16), cardBody(noTicketCard(current.ticket))),
         id === null || current.ticket === null
           ? null
-          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(issue !== null ? ticketPreview(issue, comment, 'browser') : ticketCard(current.ticket, null, url !== undefined))),
+          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, comment, 'browser')) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
         // The icon always keeps its size; the steps only appear next to it when there are any.
         issue === null ? null : withCard('status-icon', draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16), cardBody(statusCard(issue))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
@@ -1073,7 +1091,7 @@ export const register: Register = (on, options) => {
                   </Box>
                 </Box>
               </Box>,
-              cardBody(issue !== null ? ticketPreview(issue, comment, 'panel') : titleCard(current.ticket, null)),
+              issue !== null ? previewBody(ticketPreview(issue, comment, 'panel')) : cardBody(titleCard(current.ticket, null)),
             )}
             <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
           </Box>

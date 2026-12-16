@@ -9,6 +9,12 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
+// The ticket preview (key "preview") has its own compact grid: 2 px kicker to title, 4 px inside a group,
+// 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
+const PREVIEW_RULE = { gaps: [0, 2, 4, 8, 12], chip: 20, avatar: 16 }
+// Type scale of the app (app bundle, December 2026): size in px and line height in px.
+const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
+const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
@@ -29,6 +35,8 @@ function draw(node, inCard) {
       let style = p.color ? `color:${COLORS[p.color] ?? p.color};` : ''
       if (p.dimColor) style += 'color:var(--dim);'
       if (p.bold) style += 'font-weight:600;'
+      if (p.weight) style += `font-weight:${WEIGHTS[p.weight] ?? 400};`
+      if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
       if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
       return `<span class="t" style="${style}">${draw(kids, inCard)}</span>`
     }
@@ -38,7 +46,7 @@ function draw(node, inCard) {
         return `<div class="card" style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
       }
       let s = `display:${p.display === 'none' ? 'none' : 'flex'};flex-direction:${p.flexDirection ?? 'row'};`
-      for (const [css, key] of [['align-items', 'alignItems'], ['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['overflow', 'overflow'], ['justify-content', 'justifyContent']]) {
+      for (const [css, key] of [['flex-wrap', 'flexWrap'], ['align-items', 'alignItems'], ['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['overflow', 'overflow'], ['justify-content', 'justifyContent']]) {
         if (key in p) s += `${css}:${p[key]};`
       }
       if ('rowGap' in p) s += `row-gap:${p.rowGap * Y}px;`
@@ -89,6 +97,7 @@ function measureCard(card, where, out) {
   const body = card.firstElementChild
   if (body === null) return fault('Karte ohne Inhalt', '')
   const b = box(body)
+  const isPreview = body.dataset.k === 'preview'
   if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
@@ -97,6 +106,7 @@ function measureCard(card, where, out) {
     if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
     if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))
   }
+  if (isPreview) return measurePreview(body, fault)
   // Rows: icon column 24 x 20 flush left, text starts at 24 px, every text line 20 px.
   for (const row of body.querySelectorAll(':scope > .x, :scope > .x > .x')) {
     const [first, second] = row.children
@@ -132,6 +142,40 @@ function measureCard(card, where, out) {
     if (box(value).right + RULE.tagGap > box(kind).left + 0.6) fault('15 px zwischen Wert und Art', `${(box(kind).left - box(value).right).toFixed(1)} px`)
     // The box of the kind stretches with a two-line value, so count the lines of its text instead.
     if (lines(kind) > 1) fault('Art in einer Zeile', kind.textContent.trim())
+  }
+}
+
+function measurePreview(body, fault) {
+  for (const text of body.querySelectorAll('.t')) {
+    const target = getComputedStyle(text).display === 'inline' ? text.parentElement : text
+    const line = parseFloat(getComputedStyle(text).lineHeight)
+    const h = box(target).height
+    if (h > 0 && Math.abs(h / line - Math.round(h / line)) > 0.03) fault(`Zeilenhöhe ${line} px`, `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
+  }
+  for (const column of [body, ...body.querySelectorAll('.x')]) {
+    const style = getComputedStyle(column)
+    if (style.flexDirection !== 'column') continue
+    const items = [...column.children].filter(el => box(el).height > 0)
+    for (let i = 1; i < items.length; i++) {
+      const gap = box(items[i]).top - box(items[i - 1]).bottom
+      if (!PREVIEW_RULE.gaps.some(g => near(gap, g))) fault('Abstand 2, 4, 8 oder 12 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+    }
+  }
+  for (const svg of body.querySelectorAll('.svg')) {
+    const r = box(svg)
+    const label = svg.querySelector('title')?.textContent ?? ''
+    if (r.width === 288 || r.height <= 1) continue
+    if (r.height !== PREVIEW_RULE.chip && r.height !== PREVIEW_RULE.avatar) fault('Chips 20 px, Avatare 16 px hoch', `${label}: ${r.height} px`)
+  }
+  // Chips may wrap like in Linear, but every row starts flush left and rows are 4 px apart.
+  const chips = [...body.querySelectorAll('.svg')].filter(s => box(s).height === PREVIEW_RULE.chip)
+  const rows = [...new Set(chips.map(s => Math.round(box(s).top)))].sort((a, b) => a - b)
+  for (const top of rows) {
+    const first = chips.find(s => Math.round(box(s).top) === top)
+    if (!near(box(first).left, box(body).left)) fault('Chipreihe beginnt links bündig', `${(box(first).left - box(body).left).toFixed(1)} px`)
+  }
+  for (let i = 1; i < rows.length; i++) {
+    if (Math.abs(rows[i] - rows[i - 1] - PREVIEW_RULE.chip - 4) > 0.6) fault('4 px zwischen Chipreihen', `${rows[i] - rows[i - 1] - PREVIEW_RULE.chip} px`)
   }
 }
 

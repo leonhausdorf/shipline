@@ -13,6 +13,8 @@ const ON_LIGHT: Record<string, string> = {
   '#8b93f8': '#4c57b8',
   '#8b949e': '#6e7781',
   '#e2b203': '#9a6700',
+  // Text on the property chips of the ticket preview.
+  '#e6edf3': '#1f2328',
   // Check mark on the full progress circle.
   '#1c2128': '#ffffff',
 }

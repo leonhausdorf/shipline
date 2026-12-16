@@ -115,7 +115,8 @@ describe('Interaction', () => {
     // Every card explains its element; the button says what the click does.
     expect(drawn).toContain('Sollte bald drankommen.')
     expect(drawn).toContain('Daran wird gerade gearbeitet.')
-    expect(drawn).toContain('Öffnet das Ticket im Seitenbereich')
+    expect(drawn).toContain('Klick öffnet den Seitenbereich')
+    expect(drawn).toContain('"key":"preview"')
     expect(drawn).toContain('Legt diesen Auftrag ins Eingabefeld')
     // Default tooltips would only exist in interactive images.
     expect(drawn).not.toContain('isInteractive')
