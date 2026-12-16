@@ -54,10 +54,6 @@ function draw(node, inCard) {
     }
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
-      // A Box revealed by a hover group (scope) stays hidden in the still picture.
-      if (p.display === 'none' && hover.display === 'flex' && hover.scope) {
-        return `<span class="reveal" style="display:none">${draw(kids, inCard)}</span>`
-      }
       if (p.position === 'absolute' && p.display === 'none' && hover.display === 'flex') {
         return `<div class="card" style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
       }
@@ -78,7 +74,9 @@ function draw(node, inCard) {
         }
       }
       const key = p.key ?? node.key ?? ''
-      return `<div class="x" data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
+      // A Box revealed by a hover group (scope) keeps its layout and stays hidden until the grid view lights it.
+      const reveal = p.display === 'none' && hover.display === 'flex' && hover.scope ? ' reveal' : ''
+      return `<div class="x${reveal}" data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
     }
     default:
       return draw(kids, inCard)
@@ -117,7 +115,9 @@ function measureCard(card, where, out) {
   if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
-    const r = box(el)
+    // What a clipping ancestor cuts off is not visible: measure the ancestor instead.
+    const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
+    const r = clip && body.contains(clip) ? box(clip) : box(el)
     if (r.width === 0 && r.height === 0) continue
     if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
     if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))

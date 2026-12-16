@@ -121,6 +121,11 @@ const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9
 const COPY_ICON = footIcon('<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.5-1.4-1.4-1.4H3.6c-.9 0-1.4.5-1.4 1.4v5.8c0 .9.5 1.4 1.4 1.4h1.6"/>')
 /** Hover group of the commit in the preview's footer: copying shows while the pointer is on it. */
 const COMMIT_SCOPE = 'shipline-commit'
+/** Arrow next to a logo that opens a page: quiet, lit while pointed at, or an empty place of the same size. */
+const arrowSvg = (stroke: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="16" viewBox="0 0 10 16" fill="none"><path d="M2.2 11.3 7.8 5.7M3.6 5.6h4.3v4.3" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+const ARROW_QUIET = arrowSvg('#8b949e')
+const ARROW_LIT = arrowSvg('#e6edf3')
 /** Marks of the hosts in one quiet color, as the other icons, from Simple Icons (CC0, see THIRD_PARTY_NOTICES.md). */
 const brand = (d: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path fill="#e6edf3" d="${d}"/></svg>`
 const GITHUB_ICON = brand('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12')
@@ -1033,26 +1038,25 @@ export const register: Register = (on, options) => {
       // Ticket preview in the compact style of Linear: groups 16 px apart, small type for everything
       // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
-      // A logo that opens its page. The app allows no Svg inside a Link, so the link lies over the logo as
-      // transparent figure spaces and ends in an arrow: always shown, or only while the pointer is on it. The arrow
-      // keeps its place either way, so nothing moves.
-      const iconLink = (icon: string, href: string, alt: string, scope: string, arrow: 'always' | 'hover'): RenderChildren => (
+      // A logo that opens its page, with a drawn arrow next to it. The app allows no Svg inside a Link, so the link
+      // lies over logo and arrow as transparent figure spaces, drawn last so it is on top. The arrow has a fixed place
+      // (a quiet one always, or an empty one), and the bright one is laid exactly over it while the pointer is on the
+      // logo: nothing moves.
+      const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
         <Box flexDirection="row" alignItems="center" hover={{ scope }}>
           <Svg source={themed(icon)} alt={alt} width={16} height={16} />
-          <Box marginLeft={-16 / 7.5}>
+          <Box marginLeft={2 / 7.5}>
+            <Svg source={themed(ARROW_QUIET)} alt="" width={10} height={16} />
+          </Box>
+          <Box marginLeft={-10 / 7.5} display="none" hover={{ display: 'flex', scope }}>
+            <Svg source={themed(ARROW_LIT)} alt="" width={10} height={16} />
+          </Box>
+          {/* Exactly as wide as logo, gap and arrow (28 px): more spaces than needed, the rest clipped. */}
+          <Box marginLeft={-28 / 7.5} width={28 / 7.5} overflow="hidden">
             <Link href={href}>
-              <Text size="caption" weight="semibold" color={CLEAR}>
-                {'\u2007\u2007\u2007'}
+              <Text size="caption" color={CLEAR}>
+                {'\u2007\u2007\u2007\u2007\u2007\u2007'}
               </Text>
-              {arrow === 'always' ? (
-                <Text size="caption" weight="semibold" dimColor hover={{ scope, color: 'text' }}>
-                  ↗
-                </Text>
-              ) : (
-                <Text size="caption" weight="semibold" color={CLEAR} hover={{ scope, color: 'text' }}>
-                  ↗
-                </Text>
-              )}
             </Link>
           </Box>
         </Box>
@@ -1095,11 +1099,10 @@ export const register: Register = (on, options) => {
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
               <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
               <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
-                {/* Commit, its host as an icon button, and copying the hash only while the pointer is on the commit. */}
+                {/* The commit on the left; pointing at it shows the copy button right next to the hash. */}
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
                   {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
                   {commit === null ? null : <Text size="caption" mono dimColor>{commit.short}</Text>}
-                  {commit === null || commit.url === null || commit.host === null ? null : iconLink(hostIcon(commit.host), commit.url, t().card.openOn(commit.host), 'shipline-host', 'hover')}
                   {commit === null ? null : (
                     <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
                       <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
@@ -1108,7 +1111,11 @@ export const register: Register = (on, options) => {
                     </Box>
                   )}
                 </Box>
-                {p.url === '' ? null : iconLink(LINEAR_ICON, p.url, t().card.openOn('Linear'), 'shipline-linear', 'always')}
+                {/* Where it opens on the right: the host of the commit, then the ticket in Linear. */}
+                <Box flexDirection="row" alignItems="center" columnGap={GAP_12PX}>
+                  {commit === null || commit.url === null || commit.host === null ? null : iconLink(hostIcon(commit.host), commit.url, t().card.openOn(commit.host), 'shipline-host')}
+                  {p.url === '' ? null : iconLink(LINEAR_ICON, p.url, t().card.openOn('Linear'), 'shipline-linear')}
+                </Box>
               </Box>
             </Box>
           )}
