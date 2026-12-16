@@ -82,8 +82,8 @@ const NO_PANEL: Panel = {
   error: null,
   info: null,
 }
-const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-2' })
-const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-1' })
+const issueAtom = atom({ plugin: 'shipline', key: 'issue' } as const, null, { shape: 'issue-3' })
+const latestAtom = atom({ plugin: 'shipline', key: 'latest' } as const, null, { shape: 'latest-2' })
 const panelAtom = atom({ plugin: 'shipline', key: 'panel' } as const, NO_PANEL, { shape: 'panel-1' })
 const liveAtom = atom({ plugin: 'shipline', key: 'live' } as const, NO_LIVE, { shape: 'live-2' })
 const deployAtom = atom({ plugin: 'shipline', key: 'deploy' } as const, null, { shape: 'deploy-1' })
@@ -108,8 +108,9 @@ const REACH = { paddingY: 1, marginY: -1 }
 type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
-/** One px line between the preview and its footer; the gaps around it come from the layout. */
-const HAIRLINE = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="1"><path d="M0 .5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+/** Warning triangle of the preview, amber or red. */
+const alertIcon = (tone: 'warning' | 'error'): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.2 14.2 13H1.8Z" stroke="${tone === 'error' ? '#f85149' : '#e2b203'}" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.6v2.9" stroke="${tone === 'error' ? '#f85149' : '#e2b203'}" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".9" fill="${tone === 'error' ? '#f85149' : '#e2b203'}"/></svg>`
 /** Gaps in app columns (7.5 px). */
 const GAP_4PX = 4 / 7.5
 const GAP_6PX = 6 / 7.5
@@ -469,7 +470,9 @@ async function refreshIssue($: EngineInterface): Promise<void> {
     return
   }
   try {
-    const issue = issueOf(await linear($, 'get_issue', { id: ticket }))
+    // Relations and releases need two flags that older Linear servers may not know; then without them.
+    const payload = await linear($, 'get_issue', { id: ticket, includeRelations: true, includeReleases: true }).catch(() => linear($, 'get_issue', { id: ticket }))
+    const issue = issueOf(payload)
     if ((await readProgress($)).ticket === ticket) {
       await learnWorkspace($, issue.url)
       await update($, issueAtom, () => issue)
@@ -481,15 +484,35 @@ async function refreshIssue($: EngineInterface): Promise<void> {
   }
 }
 
-/** Newest comment for the preview card. Read again only when the ticket changed since, a failure leaves it out. */
+/** Sub-issues and blockers change without touching the ticket, so they are read again after this long. */
+const LATEST_MS = 5 * 60_000
+const DONE_TYPES = ['completed', 'canceled', 'duplicate']
+
+/**
+ * What the preview needs beyond the ticket: newest comment, sub-issues, which blockers are still open.
+ * Read again when the ticket changed or the last read is older than LATEST_MS; a failure leaves it out.
+ */
 async function refreshLatest($: EngineInterface, issue: Issue): Promise<void> {
   const known = await read($, latestAtom)
-  if (known !== null && known.of === issue.id && known.updatedAt === issue.updatedAt && issue.updatedAt !== '') {
+  if (known !== null && known.of === issue.id && known.updatedAt === issue.updatedAt && issue.updatedAt !== '' && Date.now() - known.at < LATEST_MS) {
     return
   }
   try {
-    const comment = commentsOf(await linear($, 'list_comments', { issueId: issue.id, limit: 20, orderBy: 'createdAt' }))[0] ?? null
-    await update($, latestAtom, () => ({ of: issue.id, updatedAt: issue.updatedAt, comment }))
+    const [comments, children, blockers] = await Promise.all([
+      linear($, 'list_comments', { issueId: issue.id, limit: 20, orderBy: 'createdAt' }),
+      linear($, 'list_issues', { parentId: issue.id, limit: 100 }).catch(() => null),
+      Promise.all(issue.blockedBy.slice(0, 3).map(id => linear($, 'get_issue', { id }).then(issueOf).catch(() => null))),
+    ])
+    const rows = children === null ? null : issuesOf(children)
+    await update($, latestAtom, () => ({
+      of: issue.id,
+      updatedAt: issue.updatedAt,
+      at: Date.now(),
+      comment: commentsOf(comments)[0] ?? null,
+      children: rows === null ? null : { done: rows.filter(row => DONE_TYPES.includes(row.statusType)).length, total: rows.length },
+      // A blocker that could not be read counts as open: better one warning too many than a missed one.
+      openBlockers: issue.blockedBy.slice(0, 3).filter((id, index) => blockers[index] === null || !DONE_TYPES.includes(blockers[index]!.statusType)),
+    }))
   } catch {
     await update($, latestAtom, () => null)
   }
@@ -883,7 +906,6 @@ export const register: Register = (on, options) => {
     const loaded = await read($, issueAtom)
     const issue = loaded !== null && loaded.id === current.ticket ? loaded : null
     const latest = await read($, latestAtom)
-    const comment = issue !== null && latest !== null && latest.of === issue.id ? latest.comment : null
     const pr = current.pr
     const url = current.ticket === null ? undefined : ticketUrl(current.ticket, pr?.repo?.split('/')[0] ?? null)
 
@@ -960,8 +982,21 @@ export const register: Register = (on, options) => {
       const previewBody = (p: Preview): RenderChildren => (
         <Box key="preview" flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
           <Box flexDirection="column" rowGap={0.4}>
-            <Text size="caption" dimColor>{p.kicker}</Text>
+            <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+              <Text size="caption" dimColor>{p.kicker}</Text>
+              <Text size="caption" dimColor>{p.hint}</Text>
+            </Box>
             <Text weight="semibold">{p.title}</Text>
+            {p.alerts.length === 0 ? null : (
+              <Box flexDirection="column" rowGap={0.4}>
+                {p.alerts.map((alert, index) => (
+                  <Box key={`alert-${index}`} flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                    <Svg source={themed(alertIcon(alert.tone))} alt="" width={16} height={16} />
+                    <Text size="footnote" weight="medium" color={alert.tone === 'error' ? 'error' : 'warning'}>{alert.text}</Text>
+                  </Box>
+                ))}
+              </Box>
+            )}
           </Box>
           <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_4PX} rowGap={0.4}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
@@ -977,10 +1012,6 @@ export const register: Register = (on, options) => {
               <Text size="footnote" dimColor>{p.comment.text}</Text>
             </Box>
           )}
-          <Box flexDirection="column" rowGap={0.8}>
-            <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
-            <Text size="caption" dimColor>{p.click}</Text>
-          </Box>
         </Box>
       )
       const cardBody = (card: Card): RenderChildren => {
@@ -1060,7 +1091,7 @@ export const register: Register = (on, options) => {
           : withCard('ticket-icon', draw(small(TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), t().card.ticket), 'ticket-icon', 16), cardBody(noTicketCard(current.ticket))),
         id === null || current.ticket === null
           ? null
-          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, comment, 'browser')) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
+          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, latest, 'browser', Date.now())) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
         // The icon always keeps its size; the steps only appear next to it when there are any.
         issue === null ? null : withCard('status-icon', draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16), cardBody(statusCard(issue))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
@@ -1091,7 +1122,7 @@ export const register: Register = (on, options) => {
                   </Box>
                 </Box>
               </Box>,
-              issue !== null ? previewBody(ticketPreview(issue, comment, 'panel')) : cardBody(titleCard(current.ticket, null)),
+              issue !== null ? previewBody(ticketPreview(issue, latest, 'panel', Date.now())) : cardBody(titleCard(current.ticket, null)),
             )}
             <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
           </Box>

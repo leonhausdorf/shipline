@@ -49,12 +49,34 @@ export type Progress = {
 /** A Linear ticket as lists and the band show it. */
 export type IssueRow = { id: string; title: string; status: string; statusType: string; priority: number }
 
-export type Issue = IssueRow & { description: string; team: string; url: string; assignee: string | null; updatedAt: string }
+export type Issue = IssueRow & {
+  description: string
+  team: string
+  url: string
+  assignee: string | null
+  updatedAt: string
+  /** YYYY-MM-DD or null. */
+  dueDate: string | null
+  slaHighRiskAt: string | null
+  slaBreachesAt: string | null
+  /** Tickets this one waits for, open or not; their state is in Latest.openBlockers. */
+  blockedBy: string[]
+  /** Version of the release the ticket ships with, the open one first. */
+  release: string | null
+}
 
 export type IssueComment = { author: string; body: string; at: string }
 
 /** Newest comment of a ticket, read again only when the ticket changed. */
-export type Latest = { of: string; updatedAt: string; comment: IssueComment | null }
+export type Latest = {
+  of: string
+  updatedAt: string
+  /** When this was read, in ms: blockers and sub-issues change without touching the ticket itself. */
+  at: number
+  comment: IssueComment | null
+  children: { done: number; total: number } | null
+  openBlockers: string[]
+}
 
 /** What the ticket panel shows; the ticket data itself is in `issue`. */
 export type Panel = {

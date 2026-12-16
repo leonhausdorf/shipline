@@ -54,7 +54,24 @@ export function issueOf(payload: unknown): Issue {
   }
   const assignee = raw.assignee as Raw | string | null | undefined
   const name = clean(typeof assignee === 'string' ? assignee : assignee?.name)
-  return { ...row, description: clean(raw.description), team: clean(raw.team), url: clean(raw.url), assignee: name === '' ? null : name, updatedAt: clean(raw.updatedAt) }
+  const orNull = (value: unknown): string | null => (clean(value) === '' ? null : clean(value))
+  const relations = (raw.relations ?? {}) as Raw
+  const releases = rowsOf(raw.releases, 'releases')
+  const open = releases.find(one => !['completed', 'canceled'].includes(clean((one.stage as Raw | undefined)?.type)))
+  const release = open ?? releases[releases.length - 1]
+  return {
+    ...row,
+    description: clean(raw.description),
+    team: clean(raw.team),
+    url: clean(raw.url),
+    assignee: name === '' ? null : name,
+    updatedAt: clean(raw.updatedAt),
+    dueDate: orNull(raw.dueDate),
+    slaHighRiskAt: orNull(raw.slaHighRiskAt),
+    slaBreachesAt: orNull(raw.slaBreachesAt),
+    blockedBy: rowsOf(relations.blockedBy, 'blockedBy').map(one => clean(one.id)).filter(id => id !== ''),
+    release: release === undefined ? null : orNull(release.version) ?? orNull(release.name),
+  }
 }
 
 export function issuesOf(payload: unknown): IssueRow[] {

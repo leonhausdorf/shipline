@@ -2,7 +2,7 @@
 // and explanation, separated by lines, and at the end what a click does.
 // Pure functions without $.
 
-import type { Badge, Deploy, Issue, IssueComment, IssueRow, PlanItem, PrState, PullRequest } from '../types'
+import type { Badge, Deploy, Issue, IssueRow, Latest, PlanItem, PrState, PullRequest } from '../types'
 import { avatarSvg, badgeIcon, cardIcon, chipSvg, ciIcon, flowIcon, progressGlyph } from './badges'
 import type { Drawn } from './badges'
 import type { Flow, FlowMark } from './flow'
@@ -56,13 +56,15 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
 export type Preview = {
   /** "WEB-42 · Web", small above the title. */
   kicker: string
+  /** What a click does, small and right-aligned next to the kicker. */
+  hint: string
   title: string
-  /** Status, priority and assignee as chips in one row. */
+  /** What stops or rushes the work, only when it applies. */
+  alerts: readonly { text: string; tone: 'warning' | 'error' }[]
+  /** Status, priority, assignee, then sub-issues, due date and release when there are any. */
   chips: readonly Drawn[]
   description: string
   comment: { avatar: string; author: string; when: string; text: string } | null
-  /** What a click does. Linear itself is one click away on the ticket number. */
-  click: string
 }
 
 /**
@@ -71,28 +73,97 @@ export type Preview = {
  */
 const PREVIEW = { title: 70, description: 130, comment: 88 }
 
+const line16 = (body: string): string => svg16(`<g transform="translate(2 2)" stroke="#8b949e" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round">${body}</g>`, '')
 const UNASSIGNED = svg16('<circle cx="8" cy="8" r="6.2" stroke="#8b949e" stroke-width="1.4" stroke-dasharray="2.2 1.8"/>', '')
+const CALENDAR = line16('<rect x="1" y="2" width="10" height="9" rx="1.6"/><path d="M1 5h10M4 .8v2.4M8 .8v2.4"/>')
+const RELEASE = line16('<path d="M1.2 1.2h4.6l5 5-4.6 4.6-5-5ZM3.7 3.7v.1"/>')
+
+/** Sub-issues as in Linear: a ring that fills up, a full one with a check mark. */
+function subIssueIcon(done: number, total: number): string {
+  if (done >= total) {
+    return svg16('<circle cx="8" cy="8" r="6.5" fill="#5e6ad2"/><path d="m5.3 8.2 1.9 1.9 3.6-3.9" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>', '')
+  }
+  const share = Math.min(0.875, Math.max(done === 0 ? 0 : 0.125, done / total))
+  const angle = 2 * Math.PI * share
+  const x = (8 + 3.6 * Math.sin(angle)).toFixed(2)
+  const y = (8 - 3.6 * Math.cos(angle)).toFixed(2)
+  const pie = share === 0 ? '' : `<path d="M8 8V4.4A3.6 3.6 0 ${share > 0.5 ? 1 : 0} 1 ${x} ${y}Z" fill="#8b949e"/>`
+  return svg16(`<circle cx="8" cy="8" r="6" stroke="#8b949e" stroke-width="1.6"/>${pie}`, '')
+}
+
+/** Local calendar day of a moment, as YYYY-MM-DD. */
+function dayOf(ms: number): string {
+  const date = new Date(ms)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+/** "18. Dez." from YYYY-MM-DD, in the language of the band. */
+function shortDay(day: string): string {
+  const date = new Date(`${day}T12:00:00`)
+  return Number.isNaN(date.getTime()) ? day : date.toLocaleDateString(t().locale, { day: 'numeric', month: 'short' })
+}
+
+const isOpen = (issue: IssueRow): boolean => !['completed', 'canceled', 'duplicate'].includes(issue.statusType)
+
+/** Blocked, overdue, due today, SLA breached or at risk. Nothing for closed tickets. */
+export function alertsOf(issue: Issue, latest: Latest | null, now: number): Preview['alerts'] {
+  if (!isOpen(issue)) {
+    return []
+  }
+  const say = t().card
+  const alerts: { text: string; tone: 'warning' | 'error' }[] = []
+  // Only blockers known to be open count; until they are read, nothing is claimed.
+  const blockers = latest?.of === issue.id ? latest.openBlockers : []
+  if (blockers.length > 0) {
+    alerts.push({ text: say.blockedBy(blockers[0]!, blockers.length - 1), tone: 'warning' })
+  }
+  const breach = issue.slaBreachesAt === null ? NaN : Date.parse(issue.slaBreachesAt)
+  const risk = issue.slaHighRiskAt === null ? NaN : Date.parse(issue.slaHighRiskAt)
+  if (breach <= now) {
+    alerts.push({ text: say.slaBreached, tone: 'error' })
+  } else if (risk <= now) {
+    alerts.push({ text: say.slaEnds(shortDate(issue.slaBreachesAt ?? '')), tone: 'warning' })
+  }
+  if (issue.dueDate !== null) {
+    const today = dayOf(now)
+    if (issue.dueDate < today) {
+      const days = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${issue.dueDate}T12:00:00`)) / 86_400_000)
+      alerts.push({ text: say.overdue(days), tone: 'error' })
+    } else if (issue.dueDate === today) {
+      alerts.push({ text: say.dueToday, tone: 'warning' })
+    }
+  }
+  return alerts
+}
 
 /**
- * What is it, where does it stand, what is it about, what happened last, what does a click do.
+ * What is it, where does it stand, what stops it, what is it about, what happened last.
  * Empty parts drop out instead of showing a placeholder.
  */
-export function ticketPreview(issue: Issue, comment: IssueComment | null, opens: 'panel' | 'browser'): Preview {
+export function ticketPreview(issue: Issue, latest: Latest | null, opens: 'panel' | 'browser', now: number): Preview {
   const say = t().card
+  const own = latest !== null && latest.of === issue.id ? latest : null
   const priority = issue.priority === 0 ? null : say.priorities[issue.priority]
+  const children = own?.children ?? null
+  const isDueLater = issue.dueDate !== null && issue.dueDate > dayOf(now)
   const chips = [
     chipSvg(statusIcon(issue), issue.status, `${say.status}: ${issue.status}`),
     ...(priority === undefined || priority === null ? [] : [chipSvg(priorityIcon(issue.priority), priority, `${say.priority}: ${priority}`)]),
     issue.assignee === null ? chipSvg(UNASSIGNED, say.unassigned, say.unassigned) : chipSvg(avatarSvg(issue.assignee), issue.assignee, issue.assignee),
+    ...(children === null || children.total === 0 ? [] : [chipSvg(subIssueIcon(children.done, children.total), `${children.done}/${children.total}`, say.subIssues(children.done, children.total))]),
+    ...(isDueLater ? [chipSvg(CALENDAR, shortDay(issue.dueDate!), say.due(shortDay(issue.dueDate!)))] : []),
+    ...(issue.release === null ? [] : [chipSvg(RELEASE, issue.release, say.release(issue.release))]),
   ]
+  const comment = own?.comment ?? null
   const words = comment === null ? '' : cutWords(plainText(comment.body), PREVIEW.comment)
   return {
     kicker: issue.team === '' ? issue.id : `${issue.id} · ${issue.team}`,
+    hint: opens === 'panel' ? say.clickPanel : say.clickBrowser,
     title: cutWords(issue.title, PREVIEW.title),
+    alerts: alertsOf(issue, own, now),
     chips,
     description: cutWords(plainText(issue.description), PREVIEW.description),
     comment: comment === null || words === '' ? null : { avatar: avatarSvg(comment.author), author: comment.author, when: shortDate(comment.at), text: words },
-    click: opens === 'panel' ? say.clickPanel : say.clickBrowser,
   }
 }
 

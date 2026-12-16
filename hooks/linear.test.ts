@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { densityFor, titleRoom, viewOf } from './layout'
-import { commentsOf, createdIn, isLinearTicket, issueOf, issuesOf, payloadOf, sortRows, statusesOf, ticketInLink } from './linear'
+import { alertsOf, ticketPreview } from './cards'
+import { commentsOf, createdIn, cutWords, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
 import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
 
@@ -92,6 +93,65 @@ describe('Responses from Linear', () => {
   })
 })
 
+describe('Ticket preview', () => {
+  const NOW = Date.parse('2026-12-16T12:00:00')
+  const base = issueOf({ ...ISSUE, assignee: { name: 'Mara Lindholt' }, updatedAt: '2026-12-15T10:00:00Z' })
+  const latest = (over = {}) => ({ of: 'ABC-12', updatedAt: base.updatedAt, at: NOW, comment: null, children: null, openBlockers: [], ...over })
+
+  test('reads due date, SLA, blockers and release', async () => {
+    const issue = issueOf({
+      ...ISSUE,
+      assignee: 'Mara Lindholt',
+      dueDate: '2026-12-18',
+      slaBreachesAt: '2026-12-17T08:00:00Z',
+      relations: { blockedBy: [{ id: 'ABC-10', title: 'x' }], blocks: [] },
+      releases: [{ version: '1.3.0', stage: { type: 'completed' } }, { version: '1.4.0', stage: { type: 'planned' } }],
+    })
+    expect(issue.assignee).toBe('Mara Lindholt')
+    expect(issue.dueDate).toBe('2026-12-18')
+    expect(issue.slaHighRiskAt).toBe(null)
+    expect(issue.blockedBy).toEqual(['ABC-10'])
+    expect(issue.release).toBe('1.4.0')
+    expect(base.assignee).toBe('Mara Lindholt')
+    expect(issueOf(ISSUE).assignee).toBe(null)
+  })
+
+  test('Markdown becomes one plain paragraph, cut at a word', async () => {
+    const markdown = '## Umfang\n\nSiehe <issue id="x" label="ABC-9" href="u" /> und [die Doku](https://x).\n\n* **Liste** eins\n* Liste `zwei`\n\n![Bild](a.png)'
+    expect(plainText(markdown)).toBe('Siehe ABC-9 und die Doku. Liste eins, Liste zwei.')
+    expect(cutWords('Wer nach Rene sucht, soll auch René finden', 24)).toBe('Wer nach Rene sucht…')
+    expect(cutWords('kurz', 24)).toBe('kurz')
+  })
+
+  test('warnings only when they apply', async () => {
+    expect(alertsOf(base, latest(), NOW)).toEqual([])
+    expect(alertsOf({ ...base, blockedBy: ['ABC-10'] }, null, NOW)).toEqual([])
+    expect(alertsOf({ ...base, blockedBy: ['ABC-10', 'ABC-11'] }, latest({ openBlockers: ['ABC-10', 'ABC-11'] }), NOW)).toEqual([{ text: 'Blockiert durch ABC-10 und 1 weitere', tone: 'warning' }])
+    expect(alertsOf({ ...base, dueDate: '2026-12-14' }, latest(), NOW)).toEqual([{ text: 'Überfällig seit 2 Tagen', tone: 'error' }])
+    expect(alertsOf({ ...base, dueDate: '2026-12-15' }, latest(), NOW)[0]?.text).toBe('Überfällig seit 1 Tag')
+    expect(alertsOf({ ...base, dueDate: '2026-12-16' }, latest(), NOW)).toEqual([{ text: 'Heute fällig', tone: 'warning' }])
+    expect(alertsOf({ ...base, dueDate: '2026-12-20' }, latest(), NOW)).toEqual([])
+    expect(alertsOf({ ...base, slaBreachesAt: '2026-12-16T11:00:00' }, latest(), NOW)).toEqual([{ text: 'SLA überschritten', tone: 'error' }])
+    expect(alertsOf({ ...base, slaHighRiskAt: '2026-12-16T11:00:00', slaBreachesAt: '2026-12-16T15:00:00' }, latest(), NOW)[0]?.tone).toBe('warning')
+    // A closed ticket warns about nothing.
+    expect(alertsOf({ ...base, statusType: 'completed', dueDate: '2026-12-01' }, latest(), NOW)).toEqual([])
+  })
+
+  test('chips: status, priority, assignee, then what there is', async () => {
+    const plain = ticketPreview(base, latest(), 'panel', NOW)
+    expect(plain.chips.map(chip => chip.alt)).toEqual(['Status: In Progress', 'Priorität: Hoch', 'Mara Lindholt'])
+    expect(plain.kicker).toBe('ABC-12 · Webshop')
+    expect(plain.hint).toBe('Klick: Seitenbereich')
+    expect(plain.comment).toBe(null)
+    const full = ticketPreview({ ...base, assignee: null, priority: 0, dueDate: '2026-12-20', release: '1.4.0' }, latest({ children: { done: 2, total: 5 }, comment: { author: 'Jonas Vehrkamp', body: '**Geht** jetzt', at: '2026-12-15T14:02:00Z' } }), 'browser', NOW)
+    expect(full.chips.map(chip => chip.alt)).toEqual(['Status: In Progress', 'Niemand zuständig', '2 von 5 Unteraufgaben erledigt', 'Fällig am 20. Dez.', 'Release 1.4.0'])
+    expect(full.comment?.text).toBe('Geht jetzt')
+    expect(full.hint).toBe('Klick: Browser')
+    // Data of another ticket is not used.
+    expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), 'panel', NOW).chips.length).toBe(3)
+  })
+})
+
 describe('Interaction', () => {
   test('band shows title, status and priority', GERMAN, async ($, on) => {
     engine(on)
@@ -115,7 +175,7 @@ describe('Interaction', () => {
     // Every card explains its element; the button says what the click does.
     expect(drawn).toContain('Sollte bald drankommen.')
     expect(drawn).toContain('Daran wird gerade gearbeitet.')
-    expect(drawn).toContain('Klick öffnet den Seitenbereich')
+    expect(drawn).toContain('Klick: Seitenbereich')
     expect(drawn).toContain('"key":"preview"')
     expect(drawn).toContain('Legt diesen Auftrag ins Eingabefeld')
     // Default tooltips would only exist in interactive images.

@@ -20,6 +20,18 @@ type Case = {
   pr?: Record<string, unknown>
   plan?: number
   live?: Record<string, unknown>
+  /** Days from today: negative overdue, 0 today, positive later. */
+  due?: number
+  sla?: 'risk' | 'breached'
+  blockedBy?: string[]
+  children?: [done: number, total: number]
+  release?: string
+}
+
+const DAY = 86_400_000
+const day = (offset: number): string => {
+  const date = new Date(Date.now() + offset * DAY)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 const DONE = ['edit', 'npm test && git commit -m x && git push && gh pr create']
@@ -43,6 +55,21 @@ export const CASES: Case[] = [
     comments: COMMENTS,
   },
   { name: 'Ticket ohne Beschreibung und Kommentar', ticket: 'WEB-7', title: 'Logo im Footer verlinken', status: ['In Review', 'started'], priority: 0, assignee: 'Mara Lindholt' },
+  {
+    name: 'Ticket blockiert und überfällig',
+    ticket: 'WEB-42',
+    acts: ['edit'],
+    description: DESCRIPTION,
+    comments: COMMENTS,
+    assignee: 'Mara Lindholt',
+    blockedBy: ['WEB-40', 'WEB-41'],
+    due: -2,
+    children: [2, 5],
+    release: '1.4.0',
+  },
+  { name: 'Ticket fällig, SLA in Gefahr', ticket: 'WEB-42', acts: ['edit'], description: DESCRIPTION, assignee: 'Mara Lindholt', due: 0, sla: 'risk', children: [5, 5] },
+  { name: 'Ticket mit Frist und Release', ticket: 'WEB-42', acts: ['edit'], description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt', due: 3, release: '1.4.0', children: [0, 3] },
+  { name: 'Ticket SLA überschritten', ticket: 'WEB-42', acts: ['edit'], assignee: 'Mara Lindholt', sla: 'breached' },
   { name: 'Ticket mit Plan', ticket: 'WEB-42', acts: ['edit'], plan: 3, description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt' },
   { name: 'Linear nicht erreichbar', ticket: 'WEB-42', acts: ['edit'], linearDown: true },
   { name: 'YouTrack-Ticket', ticket: 'SHOPWEB-243', acts: ['edit'] },
@@ -69,6 +96,14 @@ for (const one of CASES) {
       }
       const call = JSON.stringify(e)
       const ok = (value: unknown) => ({ value: { isError: false, content: [{ type: 'text', text: JSON.stringify(value) }] } })
+      if (call.includes('"parentId"')) {
+        const [done, total] = one.children ?? [0, 0]
+        return ok({ issues: Array.from({ length: total }, (_, i) => ({ id: `WEB-${900 + i}`, title: 'Teil', status: i < done ? 'Done' : 'Todo', statusType: i < done ? 'completed' : 'unstarted', priority: 0 })) })
+      }
+      const blocker = (one.blockedBy ?? []).find(id => call.includes(`"${id}"`))
+      if (call.includes('get_issue') && blocker !== undefined) {
+        return ok({ id: blocker, title: 'Vorarbeit', status: 'In Progress', statusType: 'started', priority: { value: 3 }, url: '', team: 'Web', description: '' })
+      }
       if (call.includes('list_comments')) {
         return ok({ comments: (one.comments ?? []).map(c => ({ author: { name: c.author }, body: c.body, createdAt: c.at })) })
       }
@@ -84,6 +119,11 @@ for (const one of CASES) {
           team: 'Web',
           description: one.description ?? '',
           updatedAt: '2026-12-15T14:02:00Z',
+          dueDate: one.due === undefined ? null : day(one.due),
+          slaHighRiskAt: one.sla === undefined ? null : new Date(Date.now() - 3_600_000).toISOString(),
+          slaBreachesAt: one.sla === 'breached' ? new Date(Date.now() - 600_000).toISOString() : one.sla === 'risk' ? new Date(Date.now() + 7_200_000).toISOString() : null,
+          relations: { blockedBy: (one.blockedBy ?? []).map(id => ({ id, title: 'Vorarbeit' })), blocks: [], relatedTo: [], duplicateOf: null },
+          releases: one.release === undefined ? [] : [{ name: one.release, version: one.release, stage: { name: 'Planned', type: 'planned' } }],
         })
       }
       return ok({ issues: [], statuses: [], comments: [], teams: [] })

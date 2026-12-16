@@ -69,8 +69,9 @@ function draw() {
     if (run.error) throw new Error(`claude plugin test startet nicht: ${run.error.message}`)
     const failed = text.match(/^\s*(\d+) fail/m)
     if (failed && failed[1] !== '0') {
-      const lines = text.split('\n').filter(line => !line.includes('RASTER{') && !line.includes('(pass)'))
-      throw new Error(`claude plugin test meldet ${failed[1]} Fehler:\n${lines.join('\n').slice(-3000)}`)
+      // Name, assertion and expectation of each failed test; the drawn trees in between are too long to read.
+      const lines = text.split('\n').filter(line => /\(fail\)|Error|Expected|Received|reported:|refused/.test(line) && !line.includes('RASTER{'))
+      throw new Error(`claude plugin test meldet ${failed[1]} Fehler:\n${lines.map(line => line.slice(0, 300)).join('\n')}`)
     }
     return text
       .split('\n')
