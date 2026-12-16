@@ -189,7 +189,9 @@ describe('Interaction', () => {
     // Every card explains its element; the button says what the click does.
     expect(drawn).toContain('Sollte bald drankommen.')
     expect(drawn).toContain('Daran wird gerade gearbeitet.')
-    expect(drawn).toContain('"key":"preview"')
+    expect(drawn).toContain('"size":"heading"')
+    // The preview has no keyed box of its own: the app counts keyed boxes to reopen cards.
+    expect(drawn.includes('"key":"preview"')).toBe(false)
     expect(drawn).toContain('Legt diesen Auftrag ins Eingabefeld')
     // Default tooltips would only exist in interactive images.
     expect(drawn).not.toContain('isInteractive')

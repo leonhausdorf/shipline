@@ -85,7 +85,7 @@ Auf deinem Rechner laufen diese Befehle, alle nur lesend:
 - `gh pr view`, `gh run list` und eine Abfrage mit `gh api graphql` für Pull Request, CI und Deployments, wenn du die [GitHub CLI](https://cli.github.com) hast
 - `cloud deployment:list` in Laravel-Projekten, wenn du die Laravel Cloud CLI hast
 
-Linear liest sie über die Verbindung, die du in Claude Code schon hast. Geschrieben wird dort nur, wenn du im Seitenbereich Status oder Priorität änderst oder einen Kommentar sendest. Teamkürzel und die Adresse des Workspaces merkt sie sich auf deinem Rechner.
+Linear liest sie über die Verbindung, die du in Claude Code schon hast: das Ticket, für die Vorschau dazu den letzten Kommentar, Unteraufgaben, blockierende Tickets und den Zyklus, erneut wenn sich das Ticket geändert hat oder nach fünf Minuten. Geschrieben wird dort nur, wenn du im Seitenbereich Status oder Priorität änderst oder einen Kommentar sendest. Teamkürzel und die Adresse des Workspaces merkt sie sich auf deinem Rechner.
 
 Claude bekommt außerdem ein kleines Werkzeug, `band`, um bis zu zwei Badges wie „3 Agenten“ zu zeigen. Sie verschwinden mit deiner nächsten Nachricht.
 

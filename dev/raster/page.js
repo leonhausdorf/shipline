@@ -9,7 +9,7 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (key "preview") has its own compact grid: 4 px inside every group,
+// The ticket preview (the card with the heading-size title) has its own compact grid: 4 px inside every group,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
 const PREVIEW_RULE = { gaps: [0, 4, 8, 12], chip: 20, avatar: 16 }
 // Type scale of the app (app bundle, December 2026): size in px and line height in px.
@@ -97,7 +97,7 @@ function measureCard(card, where, out) {
   const body = card.firstElementChild
   if (body === null) return fault('Karte ohne Inhalt', '')
   const b = box(body)
-  const isPreview = body.dataset.k === 'preview'
+  const isPreview = isPreviewBody(body)
   if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
@@ -143,6 +143,11 @@ function measureCard(card, where, out) {
     // The box of the kind stretches with a two-line value, so count the lines of its text instead.
     if (lines(kind) > 1) fault('Art in einer Zeile', kind.textContent.trim())
   }
+}
+
+/** The ticket preview is the only card with a heading-size title (15 px); it carries no key of its own. */
+function isPreviewBody(body) {
+  return [...body.querySelectorAll('.t')].some(t => parseFloat(getComputedStyle(t).fontSize) === SIZES.heading[0])
 }
 
 /** Brightness of a computed CSS color on the dark card, 0 to 1, alpha included. */
@@ -245,7 +250,8 @@ function measurePreview(body, fault) {
 /** Guide lines over a preview for the eye: group edges with the gap, the middle of every centered row, chip outlines. */
 function guides(card) {
   const body = card.firstElementChild
-  if (body?.dataset.k !== 'preview') return
+  if (!body || !isPreviewBody(body)) return
+  card.classList.add('preview')
   const c = box(card)
   const add = (cls, css, text = '') => {
     const el = document.createElement('div')

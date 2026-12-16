@@ -983,9 +983,10 @@ export const register: Register = (on, options) => {
         )
       }
       // Ticket preview in the compact style of Linear: groups 12 px apart, small type for everything
-      // that is not the title, every gap inside a group 4 px. Its own grid, checked by dev/raster: key "preview".
+      // that is not the title, every gap inside a group 4 px. Its own grid, checked by dev/raster. No key on these
+      // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
       const previewBody = (p: Preview): RenderChildren => (
-        <Box key="preview" flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
+        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
           <Box flexDirection="column" rowGap={0.4}>
             <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>

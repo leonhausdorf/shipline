@@ -85,7 +85,7 @@ On your machine it runs these commands, all of them read-only:
 - `gh pr view`, `gh run list` and a `gh api graphql` query for pull request, CI and deployments, if you have the [GitHub CLI](https://cli.github.com)
 - `cloud deployment:list` in Laravel projects, if you have the Laravel Cloud CLI
 
-It reads Linear through the connection you already have in Claude Code. It writes to Linear only when you change a status or priority or send a comment in the ticket panel. Team keys and the workspace address are remembered on your machine.
+It reads Linear through the connection you already have in Claude Code: the ticket, and for the preview its latest comment, sub-issues, blocking tickets and cycle, again when the ticket changed or after five minutes. It writes to Linear only when you change a status or priority or send a comment in the ticket panel. Team keys and the workspace address are remembered on your machine.
 
 Claude also gets one small tool, `band`, to show up to two badges such as "3 agents". They disappear with your next message.
 
