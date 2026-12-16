@@ -1471,19 +1471,30 @@ export const register: Register = (on, options) => {
           <Box key="title" flexDirection="row" alignItems="center" flexShrink={0}>
             {/* Four px of space so the hover fill does not touch icon and badges. A full column would be too much. */}
             {hasLead ? <Svg key="title-start" source={TITLE_SPACER} alt="" width={4} height={1} /> : null}
-            {withCard(
-              'title',
-              <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x}>
-                <Box overflow="hidden">
-                  <Box marginX={-0.4}>
-                    <Button key="ticket-open" label={shownTitle} plain onPress={() => openPanel($)}>
-                      <Text bold wrap="truncate">{shownTitle}</Text>
-                    </Button>
+            {(() => {
+              const titleAnchor = (
+                <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x}>
+                  <Box overflow="hidden">
+                    <Box marginX={-0.4}>
+                      <Button key="ticket-open" label={shownTitle} plain onPress={() => openPanel($)}>
+                        <Text bold wrap="truncate">{shownTitle}</Text>
+                      </Button>
+                    </Box>
                   </Box>
                 </Box>
-              </Box>,
-              issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(titleCard(current.ticket, null)),
-            )}
+              )
+              // The preview opens on priority, number and status only. A second copy on the title faded in while the
+              // first faded out, so a quick move showed it twice. The app reveals a card only through its own anchor,
+              // so a hover group shared by both shows no card at all.
+              if (ticketGroup !== null) {
+                return (
+                  <Box key="title-anchor" flexDirection="row" alignItems="center" flexShrink={0} {...REACH}>
+                    {titleAnchor}
+                  </Box>
+                )
+              }
+              return withCard('title', titleAnchor, issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(titleCard(current.ticket, null)))
+            })()}
             <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
           </Box>
         )

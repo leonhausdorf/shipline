@@ -12,7 +12,7 @@ A band above the Claude Code prompt that shows where your work stands and what i
 - **Suggests the next step.** Click it, and a ready-made request lands in your prompt. Nothing is sent until you press Enter.
 - **Shows the pull request** with its state and CI, including conflicts and requested changes.
 - **Shows deployments** from GitHub Actions, GitHub Deployments and Laravel Cloud.
-- **Knows your ticket.** With Linear or YouTrack connected you see title, status and priority. Hover over the number or title for a preview with the assignee and, from Linear, due date, release, sub-issues, the latest comment and what blocks it. For Linear tickets, `/ticket` opens a panel where you can search, comment and change the status.
+- **Knows your ticket.** With Linear or YouTrack connected you see title, status and priority. Hover over the number for a preview with the assignee and, from Linear, due date, release, sub-issues, the latest comment and what blocks it. For Linear tickets, `/ticket` opens a panel where you can search, comment and change the status.
 - **Explains every icon.** Hover over anything in the desktop app to see what it means. In VS Code, the **?** button opens the same explanations as a pane.
 - **Shows your issues beside the chat (VS Code).** **Issues** opens your open tickets from Linear and YouTrack, with a search. **Use** makes a ticket the active one and puts the request for it into the prompt.
 

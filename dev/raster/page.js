@@ -58,7 +58,8 @@ function draw(node, inCard) {
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
       if (p.position === 'absolute' && p.display === 'none' && hover.display === 'flex') {
-        return `<div class="card" style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
+        const group = hover.scope ? ` data-scope="${esc(hover.scope)}"` : ''
+        return `<div class="card"${group} style="flex-direction:${p.flexDirection ?? 'row'}">${draw(kids, true)}</div>`
       }
       let s = `display:${p.display === 'none' ? 'none' : 'flex'};flex-direction:${p.flexDirection ?? 'row'};`
       for (const [css, key] of [['flex-wrap', 'flexWrap'], ['align-items', 'alignItems'], ['flex-grow', 'flexGrow'], ['flex-shrink', 'flexShrink'], ['overflow', 'overflow'], ['justify-content', 'justifyContent']]) {
@@ -85,7 +86,8 @@ function draw(node, inCard) {
       // A Box that lights on hover: its fill may reach into the card's padding (negative margin), its content may not.
       const frame = hover.backgroundColor ? ' hoverframe' : ''
       const fill = hover.backgroundColor ? ` data-hoverbg="${esc(hover.backgroundColor)}"` : ''
-      return `<div class="x${reveal}${frame}"${fill} data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
+      const group = hover.scope ? ` data-scope="${esc(hover.scope)}"` : ''
+      return `<div class="x${reveal}${frame}"${fill}${group} data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
     }
     default:
       return draw(kids, inCard)
@@ -362,6 +364,15 @@ function measureBand(band, where, out) {
   }
   for (const anchor of host.querySelectorAll('.x[data-k]')) {
     if (anchor.dataset.k.endsWith('-card') && anchor.querySelector(':scope > .card') === null) fault('Jedes Element hat eine Karte', anchor.dataset.k)
+  }
+  // The desktop app lifts a card only when its own anchor is pointed at. Revealed by a hover group, it never shows (SHIP-17).
+  for (const card of host.querySelectorAll('.card[data-scope]')) fault('Karte öffnet über ihren Anker, nicht über eine Hover-Gruppe', card.parentElement.dataset.k ?? '')
+  // The same card on two anchors fades out at one while it fades in at the other: two cards at once (SHIP-17).
+  const bodies = new Map()
+  for (const card of host.querySelectorAll('.card')) {
+    const anchor = card.parentElement.dataset.k ?? ''
+    if (bodies.has(card.innerHTML)) fault('Jede Karte nur einmal im Band', `${bodies.get(card.innerHTML)} und ${anchor}`)
+    else bodies.set(card.innerHTML, anchor)
   }
 }
 
