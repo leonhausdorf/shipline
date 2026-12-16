@@ -5,6 +5,7 @@
 /* global DATA */
 const X = 7.5
 const Y = 10
+const LH = 2 * Y
 const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', success: '#3fb950', text: '#fff' }
 
 // The grid of all cards, as in hooks/register.tsx.
@@ -46,6 +47,8 @@ function draw(node, inCard) {
       if (p.mono) style += 'font-family:"Cascadia Mono",Consolas,monospace;'
       if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
       if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
+      // As in the app: clipped text is an inline block without the ellipsis.
+      if (p.wrap === 'clip') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;vertical-align:top;'
       // Hover colors of a group are kept aside, so the grid view can show the pointed-at state.
       // The engine puts hover on the node, as for Boxes.
       const hov = node.hover ?? p.hover
@@ -68,7 +71,8 @@ function draw(node, inCard) {
       if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
       if (p.width === '100%') s += 'width:100%;'
       if (typeof p.width === 'number') s += `width:${p.width * X}px;`
-      if (typeof p.height === 'number') s += `height:${p.height * Y}px;`
+      // As in the app: spacing counts half lines (Y), a height whole lines (lh).
+      if (typeof p.height === 'number') s += `height:${p.height * LH}px;`
       if ('minWidth' in p) s += `min-width:${p.minWidth * X}px;`
       for (const kind of ['padding', 'margin']) {
         for (const [side, axis, unit] of [['Left', 'X', X], ['Right', 'X', X], ['Top', 'Y', Y], ['Bottom', 'Y', Y]]) {
@@ -127,6 +131,12 @@ function measureCard(card, where, out) {
     const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
     const r = clip && body.contains(clip) ? box(clip) : box(el)
     if (r.width === 0 && r.height === 0) continue
+    // Every card's lines run through the card's padding, from edge to edge.
+    if (el.classList.contains('x') && r.height <= 1.5 && el.children.length === 0) {
+      const pad = parseFloat(getComputedStyle(card).paddingLeft)
+      if (!near(r.left, b.left - pad) || !near(r.right, b.right + pad)) fault('Linie von Kartenrand zu Kartenrand', `${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Rand ${(b.left - pad).toFixed(0)} bis ${(b.right + pad).toFixed(0)}`)
+      continue
+    }
     if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
     if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))
   }
@@ -147,18 +157,20 @@ function measureCard(card, where, out) {
     const h = box(getComputedStyle(text).display === 'inline' ? text.parentElement : text).height
     if (h > 0 && Math.abs(h / RULE.line - Math.round(h / RULE.line)) > 0.03) fault('Zeilenhöhe 20 px', `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
   }
-  // Gaps between stacked siblings: 0, 4 or 8 px; dividers 25 px.
+  // Gaps between stacked siblings: 0, 4 or 8 px; a divider has 12 px above and below, 25 px in all.
+  const isDivider = el => el.classList.contains('x') && box(el).height <= 1.5 && el.children.length === 0
   for (const column of [body, ...body.querySelectorAll('.x')]) {
     if (getComputedStyle(column).flexDirection !== 'column') continue
     const items = [...column.children].filter(el => box(el).height > 0)
     for (let i = 1; i < items.length; i++) {
       const gap = box(items[i]).top - box(items[i - 1]).bottom
-      if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+      if (isDivider(items[i]) || isDivider(items[i - 1])) {
+        if (!near(gap, (RULE.divider - 1) / 2)) fault('Trennlinie 25 px', `${gap.toFixed(1)} px Abstand vor „${items[i].textContent.trim().slice(0, 30) || 'Linie'}“`)
+      } else if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
     }
   }
-  for (const divider of body.querySelectorAll(':scope > .svg')) {
-    if (!near(box(divider).height, RULE.divider)) fault('Trennlinie 25 px', `${box(divider).height} px`)
-  }
+  // A divider drawn as an image stays inside the padding and looks different from the others.
+  for (const image of body.querySelectorAll(':scope > .svg')) fault('Trennlinie wie in jeder Karte', `Bild ${box(image).width} × ${box(image).height} px statt Linie von Rand zu Rand`)
   // Heading: value left, kind right, at least 15 px apart, both on one line.
   for (const head of body.querySelectorAll('.x[style*="space-between"]')) {
     const [value, kind] = head.children
@@ -192,6 +204,8 @@ function measurePreview(body, fault) {
     const clip = link.closest('.x[style*="overflow:hidden"]')
     const [target, want] = clip && body.contains(clip) ? [clip, 16] : [link, 20]
     if (!near(box(target).height, want)) fault(`Knopf ${want} px hoch`, `${link.textContent.trim() || 'Icon-Link'}: ${box(target).height.toFixed(1)} px`)
+    // The app underlines a link on hover, but not an inline block in it: an icon link's text is one.
+    if (clip && body.contains(clip) && [...link.querySelectorAll('.t')].some(t => getComputedStyle(t).display !== 'inline-block')) fault('Icon-Link ohne Unterstreichung', 'Text im Link ist kein Inline-Block (wrap "clip")')
   }
   for (const text of texts) {
     if (text.closest('a')) continue

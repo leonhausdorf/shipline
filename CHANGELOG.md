@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## 1.2.0
 
+- In the preview's footer a logo turns into an arrow while you point at it, and the links show no underline
+- Every card divides with the same quiet line, running across the whole card
 - The ticket preview opens on priority, number and status only, so a quick move along the band no longer shows it twice
 - The band in the Claude Code extension for VS Code: icons, the pull request with CI, deployments and the next step as a button. In a narrow side bar it wraps instead of cutting off
 - VS Code cannot show cards on hover, so the **?** button opens their content as a pane: what is next, the ticket preview, pull request, CI, deployment, tasks and the current commit

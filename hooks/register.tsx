@@ -6,7 +6,7 @@
 // names go first, then the ticket; the action stays.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderChildren } from 'claude-code'
+import type { EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
 
 import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { densityFor, titleRoom, viewOf } from './layout'
@@ -126,23 +126,23 @@ const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, ma
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
 const REACH = { paddingY: 1, marginY: -1 }
 const CARD_WIDTH = 288
-const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
 /**
- * One px line above comment and footer in the preview. A Box with a fill, not an Svg: the browser snaps box edges to
- * device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
+ * The one line every card divides with: 1 px, quiet, from edge to edge. A Box with a fill, not an Svg: the browser snaps
+ * box edges to device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
  */
-const LINE_FILL = '#8b949e47'
+const LINE_FILL = '#8b949e29'
+/** Side padding the app gives a card (14 px): the lines reach into it and run from edge to edge. */
+const CARD_PAD_X = 14 / 7.5
+/** A Box height in px. The app counts spacing in half lines (10 px) but a height in whole lines (`lh`, 20 px). */
+const tall = (px: number): number => px / 20
 const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
 const COPY_ICON = footIcon('<rect x="5.2" y="5.2" width="8" height="8" rx="1.6"/><path d="M10.8 5.2V3.6c0-.9-.5-1.4-1.4-1.4H3.6c-.9 0-1.4.5-1.4 1.4v5.8c0 .9.5 1.4 1.4 1.4h1.6"/>')
 /** Hover group of the commit in the preview's footer: copying shows while the pointer is on it. */
 const COMMIT_SCOPE = 'shipline-commit'
-/** Arrow next to a logo that opens a page: quiet, lit while pointed at, or an empty place of the same size. */
-const arrowSvg = (stroke: string): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="16" viewBox="0 0 10 16" fill="none"><path d="M2.2 11.3 7.8 5.7M3.6 5.6h4.3v4.3" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
-const ARROW_QUIET = arrowSvg('#8b949e')
-const ARROW_LIT = arrowSvg('#e6edf3')
+/** Arrow that takes the place of a logo while it is pointed at: the logo says where, the arrow that a click opens it. */
+const OPEN_ARROW = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4.5 11.5 11.5 4.5M5.6 4.5h5.9v5.9" stroke="#e6edf3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`
 /** Marks of the hosts in one quiet color, as the other icons, from Simple Icons (CC0, see THIRD_PARTY_NOTICES.md). */
 const brand = (d: string): string => `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path fill="#e6edf3" d="${d}"/></svg>`
 const GITHUB_ICON = brand('M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12')
@@ -678,8 +678,9 @@ async function refreshCommit($: EngineInterface): Promise<void> {
 let copied: { sha: string; at: number } | null = null
 const COPIED_MS = 2000
 
-async function copySha($: EngineInterface, sha: string): Promise<void> {
-  const done = await $.ui.copy({ text: sha }).catch(() => ({ isCopied: false }))
+/** Copies on the surface that was clicked: left out, the engine copies on the session's first surface. */
+async function copySha($: EngineInterface, sha: string, surface: RenderSurface): Promise<void> {
+  const done = await $.ui.copy({ text: sha, surface }).catch(() => ({ isCopied: false }))
   if (done.isCopied) {
     copied = { sha, at: Date.now() }
     await update($, beatAtom, count => count + 1)
@@ -1282,34 +1283,35 @@ export const register: Register = (on, options) => {
       // Ticket preview in the compact style of Linear: groups 16 px apart, small type for everything
       // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
-      // A logo that opens its page, with a drawn arrow next to it. The app allows no Svg inside a Link, so the link
-      // lies over logo and arrow as transparent figure spaces, drawn last so it is on top. The arrow has a fixed place
-      // (a quiet one always, or an empty one), and the bright one is laid exactly over it while the pointer is on the
-      // logo: nothing moves.
-      // Pointed at, logo and arrow sit on a quiet rounded fill like the ticket area in the band; padding and negative
-      // margin of the same size keep the layout as it is.
+      // A logo that opens its page. Pointed at, the logo gives its place to an arrow, so the place says where at rest
+      // and that a click opens it while pointed at; logo and arrow sit on a quiet rounded fill like the ticket area in
+      // the band, and padding and negative margin of the same size keep the layout as it is.
+      // The app can only reveal on hover, not hide: in a 16 px clip the arrow is revealed above the logo and pushes it
+      // out below. Nothing else moves.
+      // The app allows no Svg inside a Link, so the link lies over the place as transparent figure spaces, drawn last so
+      // it is on top. The app underlines a link on hover, but not what is drawn as an inline block in it: wrap "clip"
+      // makes the Text one, so only the area lights.
       const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
         <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={4 / 7.5} marginX={-4 / 7.5} hover={{ scope, backgroundColor: HOVER_FILL }}>
-          <Svg source={themed(icon)} alt={alt} width={16} height={16} />
-          <Box marginLeft={2 / 7.5}>
-            <Svg source={themed(ARROW_QUIET)} alt="" width={10} height={16} />
-          </Box>
-          <Box marginLeft={-10 / 7.5} display="none" hover={{ display: 'flex', scope }}>
-            <Svg source={themed(ARROW_LIT)} alt="" width={10} height={16} />
-          </Box>
-          {/* Exactly as large as logo, gap and arrow (28 x 16 px): more spaces than needed, the rest clipped. The link
-              sits 4 px low in it, so the underline the app draws on hover falls outside and only the area stays. */}
-          <Box marginLeft={-28 / 7.5} width={28 / 7.5} height={1.6} overflow="hidden">
-            <Box marginTop={0.4}>
-              <Link href={href}>
-                <Text size="caption" color={CLEAR}>
-                  {'\u2007\u2007\u2007\u2007\u2007\u2007'}
-                </Text>
-              </Link>
+          <Box width={16 / 7.5} height={tall(16)} overflow="hidden" flexDirection="column">
+            <Box display="none" flexShrink={0} hover={{ display: 'flex', scope }}>
+              <Svg source={themed(OPEN_ARROW)} alt="" width={16} height={16} />
             </Box>
+            <Box flexShrink={0}>
+              <Svg source={themed(icon)} alt={alt} width={16} height={16} />
+            </Box>
+          </Box>
+          <Box marginLeft={-16 / 7.5} width={16 / 7.5} height={tall(16)} overflow="hidden">
+            <Link href={href}>
+              <Text size="caption" wrap="clip" color={CLEAR}>
+                {'\u2007\u2007\u2007\u2007'}
+              </Text>
+            </Link>
           </Box>
         </Box>
       )
+      /** Divider of every card; `around` is the room above and below it, in app lines (10 px). */
+      const divider = (around = 0): RenderChildren => <Box height={tall(1)} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
       const previewBody = (p: Preview): RenderChildren => (
         // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
         // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
@@ -1333,7 +1335,7 @@ export const register: Register = (on, options) => {
           )}
           {p.comment === null ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Box height={0.1} backgroundColor={LINE_FILL} />
+              {divider()}
               <Box flexDirection="column" rowGap={0.6}>
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                   <Svg source={p.comment.avatar} alt="" width={16} height={16} />
@@ -1346,7 +1348,7 @@ export const register: Register = (on, options) => {
           )}
           {commit === null && p.url === '' ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Box height={0.1} backgroundColor={LINE_FILL} />
+              {divider()}
               <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
                 {/* The commit on the left; pointing at it shows the copy button right next to the hash. */}
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
@@ -1354,9 +1356,9 @@ export const register: Register = (on, options) => {
                   {commit === null ? null : <Text size="footnote" dimColor>{commit.short}</Text>}
                   {/* In the app the hidden button keeps its height (about 40 px): a 16 px clip keeps the row at 16. */}
                   {commit === null ? null : (
-                    <Box height={1.6} overflow="hidden" flexDirection="column" justifyContent="center">
+                    <Box height={tall(16)} overflow="hidden" flexDirection="column" justifyContent="center">
                       <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
-                        <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
+                        <Button key="copy-sha" label={t().card.copyHash} plain onPress={press => copySha($, commit.sha, press.surface)}>
                           <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
                         </Button>
                       </Box>
@@ -1392,7 +1394,7 @@ export const register: Register = (on, options) => {
         ].filter(part => part !== null)
         return (
           <Box flexDirection="column" width={CARD_WIDTH / 7.5}>
-            {parts.flatMap((part, index) => (index === 0 ? [part] : [<Svg source={themed(DIVIDER)} alt="" width={CARD_WIDTH} height={25} />, part]))}
+            {parts.flatMap((part, index) => (index === 0 ? [part] : [divider(1.2), part]))}
           </Box>
         )
       }
@@ -1643,7 +1645,7 @@ export const register: Register = (on, options) => {
       },
       {
         insert: () => toPrompt($, prompt),
-        copy: () => (commit === null ? undefined : copySha($, commit.sha)),
+        copy: (surface: RenderSurface) => (commit === null ? undefined : copySha($, commit.sha, surface)),
         openTicket: isLinearTicket(current.ticket) ? () => openPanel($) : null,
       },
     )
