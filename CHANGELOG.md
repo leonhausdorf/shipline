@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## 1.2.2
+
+- Every card is spaced like the ticket preview: 6 px from a heading to its text and between list items, 12 px around each line
+
 ## 1.2.1
 
 - The band keeps its height when a status or count badge shows, instead of growing by 2 px
