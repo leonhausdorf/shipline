@@ -2,12 +2,15 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
-## Unreleased
+## 1.2.0
 
 - The band in the Claude Code extension for VS Code: icons, the pull request with CI, deployments and the next step as a button. In a narrow side bar it wraps instead of cutting off
 - VS Code cannot show cards on hover, so the **?** button opens their content as a pane: what is next, the ticket preview, pull request, CI, deployment, tasks and the current commit
 - In VS Code the band is there from the start of a session, and **Issues** lists your open tickets beside the chat; **Use** puts the request for one into the prompt
 - YouTrack tickets show title, status and priority too, and appear in the ticket lists; shipline only reads there
+- A connected YouTrack needs no `ticket_prefixes`: shipline learns the project keys from your open issues. If a key belongs to Linear and YouTrack, the single ticket decides, and Linear wins for the same number
+- Connections that come up shortly after the start are found without a first message
+- For contributors: [CONTRIBUTING.md](CONTRIBUTING.md) sets the rules for pull requests, and a Rules check verifies them
 
 ## 1.1.0
 

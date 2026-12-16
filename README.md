@@ -12,7 +12,7 @@ A band above the Claude Code prompt that shows where your work stands and what i
 - **Suggests the next step.** Click it, and a ready-made request lands in your prompt. Nothing is sent until you press Enter.
 - **Shows the pull request** with its state and CI, including conflicts and requested changes.
 - **Shows deployments** from GitHub Actions, GitHub Deployments and Laravel Cloud.
-- **Knows your ticket.** With Linear connected you see title, status and priority. Hover over the number or title for a preview with assignee, due date, release, sub-issues, the latest comment and what blocks it, and `/ticket` opens a panel where you can search, comment and change the status.
+- **Knows your ticket.** With Linear or YouTrack connected you see title, status and priority. Hover over the number or title for a preview with the assignee and, from Linear, due date, release, sub-issues, the latest comment and what blocks it. For Linear tickets, `/ticket` opens a panel where you can search, comment and change the status.
 - **Explains every icon.** Hover over anything in the desktop app to see what it means. In VS Code, the **?** button opens the same explanations as a pane.
 - **Shows your issues beside the chat (VS Code).** **Issues** opens your open tickets from Linear and YouTrack, with a search. **Use** makes a ticket the active one and puts the request for it into the prompt.
 
@@ -46,7 +46,7 @@ Built and tested with Claude Code 2.1.345 on Windows, for VS Code with extension
 
 1. **See what is left.** Ask Claude to "fix the typo in the README". The band shows that the change is not checked or committed yet and suggests the next step.
 2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. Once the pull request is open, the band follows its CI.
-3. **Work on a ticket.** With Linear connected, run `/ticket ABC-12` with a ticket of yours. You see title, status and comments, and can change the status right there.
+3. **Work on a ticket.** With Linear connected, run `/ticket ABC-12` with a ticket of yours. You see title, status and comments, and can change the status right there. In VS Code, click **Issues** in the band and **Use** next to a ticket.
 
 The first two need a Git repository, and the pull request also needs the [GitHub CLI](https://cli.github.com). No extra account is needed for shipline itself.
 
@@ -67,8 +67,8 @@ Everything is optional.
 | `language` | `auto` | `auto` follows Claude Code's own language setting: German for German, English for everything else. `en` and `de` set it. |
 | `tickets` | `auto` | `auto` asks for a ticket only when Linear, YouTrack or Jira is connected or you named ticket prefixes. `on` always asks, `off` never does. |
 | `linear_teams` | empty | Linear team keys such as `ABC, WEB`. Empty reads them from your Linear connection. |
-| `ticket_prefixes` | empty | Project keys from YouTrack, Jira or others, such as `SHOP, OPS`. Only known prefixes count as tickets, so `GPT-5` or `UTF-8` do not. |
-| `ticket_url` | empty | Where those tickets open, such as `https://example.atlassian.net/browse/{id}`. |
+| `ticket_prefixes` | empty | Project keys from Jira or others, such as `SHOP, OPS`. A connected YouTrack needs none, shipline learns its keys from your open issues. Only known prefixes count as tickets, so `GPT-5` or `UTF-8` do not. |
+| `ticket_url` | empty | Where those tickets open, such as `https://example.atlassian.net/browse/{id}`. Set, it applies to YouTrack tickets too. |
 | `notes_tools` | empty | Tools that save session notes, such as `mcp__basic-memory__write_note`. Adds a notes step. `*` matches anything. |
 | `deployments` | on | Shows deployments. |
 
@@ -105,7 +105,7 @@ The commands above reach GitHub and Laravel Cloud with the login you already hav
 | No band | Run `/shipline`. It shows or hides the band and prints its state. After installing, start a new session or run `/reload-plugins`. |
 | No pull request or CI | Run `gh auth status` in your shell. shipline needs the GitHub CLI with a login. |
 | No ticket title or status | Check that Linear or YouTrack is connected in Claude Code. `/shipline` prints the last error. |
-| A ticket number is not recognized | Add its project key to `ticket_prefixes`. |
+| A ticket number is not recognized | Linear needs nothing for your teams' tickets. A connected YouTrack knows a project once one of your open issues is in it; otherwise, and for Jira, add the project key to `ticket_prefixes`. |
 | No deployments | GitHub needs the GitHub CLI, Laravel Cloud needs its own CLI with a login. |
 
 More help is in the [docs](https://docs.hausdorf.dev/shipline/help).
@@ -131,6 +131,8 @@ All texts live in [`hooks/locales`](hooks/locales). To add a language, copy `en.
 1. Raise `version` in `.claude-plugin/plugin.json` and describe the change in [`CHANGELOG.md`](CHANGELOG.md).
 2. Commit and push to `main`. A ticket at the start of a commit message, such as `SHIP-12: …`, counts as finished and goes into the next release, so name it once its work is done.
 3. Run `claude plugin tag --push`. The tag starts the checks, GitHub publishes the release with the notes from the changelog, and the maintainer's Linear release of the same version is completed with the tickets since the previous tag. Without the secret `LINEAR_RELEASE_KEY` the Linear part is skipped.
+
+Only repository admins may push to `main` directly and create, move or delete `shipline--v*` tags. Everyone else works through pull requests, as [CONTRIBUTING.md](CONTRIBUTING.md) describes.
 
 To retry a release or try it without changing anything, run the workflow **Release** by hand with the version and `dry_run`.
 

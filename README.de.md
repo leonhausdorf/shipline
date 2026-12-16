@@ -12,7 +12,7 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 - **Schlägt den nächsten Schritt vor.** Ein Klick legt einen fertigen Auftrag ins Eingabefeld. Abgeschickt wird erst, wenn du Enter drückst.
 - **Zeigt den Pull Request** mit Zustand und CI, auch Konflikte und verlangte Änderungen.
 - **Zeigt Deployments** von GitHub Actions, GitHub Deployments und Laravel Cloud.
-- **Kennt dein Ticket.** Ist Linear verbunden, siehst du Titel, Status und Priorität. Zeigst du auf Nummer oder Titel, erscheint eine Vorschau mit Zuständig, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. `/ticket` öffnet einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
+- **Kennt dein Ticket.** Ist Linear oder YouTrack verbunden, siehst du Titel, Status und Priorität. Zeigst du auf Nummer oder Titel, erscheint eine Vorschau mit Zuständig und, aus Linear, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. Für Linear-Tickets öffnet `/ticket` einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
 - **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen. In VS Code öffnet der Knopf **?** dieselben Erklärungen als Bereich.
 - **Zeigt deine Issues neben dem Chat (VS Code).** **Issues** öffnet deine offenen Tickets aus Linear und YouTrack mit Suche. **Übernehmen** macht ein Ticket zum aktiven und legt den Auftrag dazu ins Eingabefeld.
 
@@ -46,7 +46,7 @@ Gebaut und getestet mit Claude Code 2.1.345 unter Windows, für VS Code mit der 
 
 1. **Sehen, was fehlt.** Bitte Claude: „Korrigier den Tippfehler in der README“. Die Leiste zeigt, dass die Änderung noch nicht geprüft und committet ist, und schlägt den nächsten Schritt vor.
 2. **Mit Klicks fertig werden.** Klick auf den nächsten Schritt, etwa Tests, Commit oder Pull Request, lies den Auftrag im Eingabefeld und drück Enter. Ist der Pull Request offen, verfolgt die Leiste seine CI.
-3. **An einem Ticket arbeiten.** Ist Linear verbunden, ruf `/ticket ABC-12` mit einem deiner Tickets auf. Du siehst Titel, Status und Kommentare und kannst den Status gleich dort ändern.
+3. **An einem Ticket arbeiten.** Ist Linear verbunden, ruf `/ticket ABC-12` mit einem deiner Tickets auf. Du siehst Titel, Status und Kommentare und kannst den Status gleich dort ändern. In VS Code auf **Issues** in der Leiste klicken und bei einem Ticket auf **Übernehmen**.
 
 Für die ersten beiden brauchst du ein Git-Repository, für den Pull Request auch die [GitHub CLI](https://cli.github.com). shipline selbst braucht kein eigenes Konto.
 
@@ -67,8 +67,8 @@ Alle sind freiwillig.
 | `language` | `auto` | `auto` folgt der Sprache von Claude Code: Deutsch bei Deutsch, sonst Englisch. `en` und `de` legen sie fest. |
 | `tickets` | `auto` | `auto` fragt nur nach einem Ticket, wenn Linear, YouTrack oder Jira verbunden ist oder du Kürzel eingetragen hast. `on` fragt immer, `off` nie. |
 | `linear_teams` | leer | Teamkürzel aus Linear, etwa `ABC, WEB`. Leer liest sie aus deiner Linear-Verbindung. |
-| `ticket_prefixes` | leer | Projektkürzel aus YouTrack, Jira oder anderen, etwa `SHOP, OPS`. Nur bekannte Kürzel gelten als Ticket, `GPT-5` und `UTF-8` also nicht. |
-| `ticket_url` | leer | Wo sich diese Tickets öffnen, etwa `https://example.atlassian.net/browse/{id}`. |
+| `ticket_prefixes` | leer | Projektkürzel aus Jira oder anderen, etwa `SHOP, OPS`. Ein verbundenes YouTrack braucht keine, shipline liest die Kürzel aus deinen offenen Issues. Nur bekannte Kürzel gelten als Ticket, `GPT-5` und `UTF-8` also nicht. |
+| `ticket_url` | leer | Wo sich diese Tickets öffnen, etwa `https://example.atlassian.net/browse/{id}`. Ist sie gesetzt, gilt sie auch für YouTrack-Tickets. |
 | `notes_tools` | leer | Werkzeuge, die Sitzungsnotizen speichern, etwa `mcp__basic-memory__write_note`. Ergänzt einen Schritt für die Notiz. `*` steht für beliebige Zeichen. |
 | `deployments` | an | Zeigt Deployments. |
 
@@ -105,7 +105,7 @@ Die Befehle oben erreichen GitHub und Laravel Cloud mit der Anmeldung, die du do
 | Keine Leiste | `/shipline` ausführen. Das blendet die Leiste ein oder aus und nennt ihren Zustand. Nach der Installation eine neue Sitzung starten oder `/reload-plugins` ausführen. |
 | Kein Pull Request, keine CI | `gh auth status` in der Shell ausführen. shipline braucht die GitHub CLI mit Anmeldung. |
 | Kein Titel oder Status am Ticket | Prüfen, ob Linear oder YouTrack in Claude Code verbunden ist. `/shipline` nennt den letzten Fehler. |
-| Ticketnummer wird nicht erkannt | Das Projektkürzel bei `ticket_prefixes` eintragen. |
+| Ticketnummer wird nicht erkannt | Linear braucht für Tickets deiner Teams nichts. Ein verbundenes YouTrack kennt ein Projekt, sobald eins deiner offenen Issues darin liegt. Sonst und für Jira das Projektkürzel bei `ticket_prefixes` eintragen. |
 | Keine Deployments | Für GitHub braucht es die GitHub CLI, für Laravel Cloud deren CLI mit Anmeldung. |
 
 Mehr Hilfe steht in der [Doku](https://docs.hausdorf.dev/de/shipline/help).
@@ -131,6 +131,8 @@ Alle Texte liegen in [`hooks/locales`](hooks/locales). Für eine weitere Sprache
 1. `version` in `.claude-plugin/plugin.json` erhöhen und die Änderung in [`CHANGELOG.md`](CHANGELOG.md) beschreiben.
 2. Committen und nach `main` pushen. Ein Ticket am Anfang der Commit-Nachricht, etwa `SHIP-12: …`, gilt als erledigt und kommt ins nächste Release. Also erst nennen, wenn die Arbeit fertig ist.
 3. `claude plugin tag --push` ausführen. Der Tag startet die Prüfungen, GitHub veröffentlicht das Release mit dem Text aus dem Changelog, und das Linear-Release des Maintainers mit derselben Version wird mit den Tickets seit dem vorigen Tag abgeschlossen. Ohne das Secret `LINEAR_RELEASE_KEY` entfällt der Linear-Teil.
+
+Direkt nach `main` pushen und `shipline--v*`-Tags anlegen, verschieben oder löschen dürfen nur Admins des Repos. Alle anderen arbeiten über Pull Requests, wie [CONTRIBUTING.md](CONTRIBUTING.md) beschreibt.
 
 Um ein Release zu wiederholen oder ohne Änderungen auszuprobieren, den Workflow **Release** von Hand mit der Version und `dry_run` starten.
 
