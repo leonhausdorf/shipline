@@ -1042,8 +1042,10 @@ export const register: Register = (on, options) => {
       // lies over logo and arrow as transparent figure spaces, drawn last so it is on top. The arrow has a fixed place
       // (a quiet one always, or an empty one), and the bright one is laid exactly over it while the pointer is on the
       // logo: nothing moves.
+      // Pointed at, logo and arrow sit on a quiet rounded fill like the ticket area in the band; padding and negative
+      // margin of the same size keep the layout as it is.
       const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
-        <Box flexDirection="row" alignItems="center" hover={{ scope }}>
+        <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={4 / 7.5} marginX={-4 / 7.5} hover={{ scope, backgroundColor: HOVER_FILL }}>
           <Svg source={themed(icon)} alt={alt} width={16} height={16} />
           <Box marginLeft={2 / 7.5}>
             <Svg source={themed(ARROW_QUIET)} alt="" width={10} height={16} />
@@ -1051,13 +1053,16 @@ export const register: Register = (on, options) => {
           <Box marginLeft={-10 / 7.5} display="none" hover={{ display: 'flex', scope }}>
             <Svg source={themed(ARROW_LIT)} alt="" width={10} height={16} />
           </Box>
-          {/* Exactly as wide as logo, gap and arrow (28 px): more spaces than needed, the rest clipped. */}
-          <Box marginLeft={-28 / 7.5} width={28 / 7.5} overflow="hidden">
-            <Link href={href}>
-              <Text size="caption" color={CLEAR}>
-                {'\u2007\u2007\u2007\u2007\u2007\u2007'}
-              </Text>
-            </Link>
+          {/* Exactly as large as logo, gap and arrow (28 x 16 px): more spaces than needed, the rest clipped. The link
+              sits 4 px low in it, so the underline the app draws on hover falls outside and only the area stays. */}
+          <Box marginLeft={-28 / 7.5} width={28 / 7.5} height={1.6} overflow="hidden">
+            <Box marginTop={0.4}>
+              <Link href={href}>
+                <Text size="caption" color={CLEAR}>
+                  {'\u2007\u2007\u2007\u2007\u2007\u2007'}
+                </Text>
+              </Link>
+            </Box>
           </Box>
         </Box>
       )
@@ -1253,7 +1258,9 @@ export const register: Register = (on, options) => {
         <Box flexDirection="row" flexWrap="nowrap" alignItems="center" width="100%">
           {isShifted ? <Box display="none">{SHIFT.map(key => <Box key={key} />)}</Box> : null}
           {!hasLead && titleNode === null ? null : (
-            <Box key="ticket" flexDirection="row" alignItems="center" flexShrink={1} minWidth={0} overflow="hidden" {...REACH}>
+            // The clip reaches 4 px into the band's padding on the left, so the hover fill of the ticket area keeps its
+            // rounded left edge; padding of the same size keeps the content where it is.
+            <Box key="ticket" flexDirection="row" alignItems="center" flexShrink={1} minWidth={0} overflow="hidden" {...REACH} paddingLeft={4 / 7.5} marginLeft={-4 / 7.5}>
               {hasLead ? (
                 <Box key="lead" flexDirection="row" alignItems="center" columnGap={1} flexShrink={0}>
                   {leadItems}

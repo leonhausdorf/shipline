@@ -66,6 +66,7 @@ function draw(node, inCard) {
       if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
       if (p.width === '100%') s += 'width:100%;'
       if (typeof p.width === 'number') s += `width:${p.width * X}px;`
+      if (typeof p.height === 'number') s += `height:${p.height * Y}px;`
       if ('minWidth' in p) s += `min-width:${p.minWidth * X}px;`
       for (const kind of ['padding', 'margin']) {
         for (const [side, axis, unit] of [['Left', 'X', X], ['Right', 'X', X], ['Top', 'Y', Y], ['Bottom', 'Y', Y]]) {
@@ -76,7 +77,10 @@ function draw(node, inCard) {
       const key = p.key ?? node.key ?? ''
       // A Box revealed by a hover group (scope) keeps its layout and stays hidden until the grid view lights it.
       const reveal = p.display === 'none' && hover.display === 'flex' && hover.scope ? ' reveal' : ''
-      return `<div class="x${reveal}" data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
+      // A Box that lights on hover: its fill may reach into the card's padding (negative margin), its content may not.
+      const frame = hover.backgroundColor ? ' hoverframe' : ''
+      const fill = hover.backgroundColor ? ` data-hoverbg="${esc(hover.backgroundColor)}"` : ''
+      return `<div class="x${reveal}${frame}"${fill} data-k="${esc(key)}" style="${s}">${draw(kids, inCard)}</div>`
     }
     default:
       return draw(kids, inCard)
@@ -115,6 +119,7 @@ function measureCard(card, where, out) {
   if (!near(b.width, RULE.width)) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
+    if (el.classList.contains('hoverframe')) continue
     // What a clipping ancestor cuts off is not visible: measure the ancestor instead.
     const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
     const r = clip && body.contains(clip) ? box(clip) : box(el)
@@ -180,7 +185,10 @@ function measurePreview(body, fault) {
 
   // Line heights by type size. A link is a button: its line is the 20 px target of the app, whatever its type size.
   for (const link of body.querySelectorAll('a')) {
-    if (!near(box(link).height, 20)) fault('Knopf 20 px hoch', `${link.textContent.trim()}: ${box(link).height.toFixed(1)} px`)
+    // An icon link is clipped to its logo and arrow: there the clip is the target, 16 px like the icons.
+    const clip = link.closest('.x[style*="overflow:hidden"]')
+    const [target, want] = clip && body.contains(clip) ? [clip, 16] : [link, 20]
+    if (!near(box(target).height, want)) fault(`Knopf ${want} px hoch`, `${link.textContent.trim() || 'Icon-Link'}: ${box(target).height.toFixed(1)} px`)
   }
   for (const text of texts) {
     if (text.closest('a')) continue
@@ -372,6 +380,7 @@ window.focus = (anchors, grid) => {
   else {
     host.querySelectorAll('[data-hover]').forEach(t => (t.style.color = t.dataset.hover))
     host.querySelectorAll('.reveal').forEach(r => (r.style.display = 'flex'))
+    host.querySelectorAll('[data-hoverbg]').forEach(f => (f.style.background = f.dataset.hoverbg))
   }
   return picked.length
 }
