@@ -298,6 +298,24 @@ export const de: Messages = {
     updated: 'Band aktualisiert.',
   },
 
+  issues: {
+    open: 'Issues',
+    title: 'Issues',
+    take: 'Übernehmen',
+    started: 'In Arbeit',
+    todo: 'Offen',
+    done: 'Erledigt',
+    all: 'Meine offenen',
+    more: 'Es gibt weitere. Such nach einem Wort, um sie zu finden.',
+    hint: 'Übernehmen legt den Auftrag ins Eingabefeld.',
+  },
+
+  overview: {
+    open: '?',
+    title: 'shipline: Überblick',
+    openTicket: 'Ticket bearbeiten',
+  },
+
   legend: {
     title: 'Icons im Band',
     marks: 'Zeichen an der Ecke',

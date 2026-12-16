@@ -13,9 +13,12 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 - **Zeigt den Pull Request** mit Zustand und CI, auch Konflikte und verlangte Änderungen.
 - **Zeigt Deployments** von GitHub Actions, GitHub Deployments und Laravel Cloud.
 - **Kennt dein Ticket.** Ist Linear verbunden, siehst du Titel, Status und Priorität. Zeigst du auf Nummer oder Titel, erscheint eine Vorschau mit Zuständig, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. `/ticket` öffnet einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
-- **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen.
+- **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen. In VS Code öffnet der Knopf **?** dieselben Erklärungen als Bereich.
+- **Zeigt deine Issues neben dem Chat (VS Code).** **Issues** öffnet deine offenen Tickets aus Linear und YouTrack mit Suche. **Übernehmen** macht ein Ticket zum aktiven und legt den Auftrag dazu ins Eingabefeld.
 
 ![Beim Zeigen auf den nächsten Schritt steht dort, dass Tests fehlgeschlagen sind und welchen Auftrag ein Klick ins Eingabefeld legt](docs/next-step-de-light.png)
+
+![VS Code mit dem Bereich Issues neben dem Chat, hier mit englischer Oberfläche: Das übernommene Ticket steht in der Leiste, der Auftrag im Eingabefeld](docs/vscode-en-light.png)
 
 Es funktioniert ohne jede Einstellung. Ohne Ticketsystem gibt es den Ticketschritt einfach nicht.
 
@@ -35,7 +38,9 @@ claude plugin install shipline --marketplace leonhausdorf/shipline
 
 In der Desktop-App: auf **+** neben dem Eingabefeld klicken, dann **Plugins**, **Add marketplace** mit `leonhausdorf/shipline`, dann **Add plugin**.
 
-Gebaut und getestet mit Claude Code 2.1.345 unter Windows. Die Desktop-App zeigt Icons und Erklärungen beim Zeigen, das Terminal dieselbe Leiste als Text.
+In VS Code: im Befehlsmenü (`/`) der Claude-Code-Erweiterung **Manage plugins** öffnen, den Marketplace `leonhausdorf/shipline` hinzufügen und shipline installieren. Danach eine neue Sitzung starten.
+
+Gebaut und getestet mit Claude Code 2.1.345 unter Windows, für VS Code mit der Erweiterung 2.1.348. Die Desktop-App zeigt Icons und Erklärungen beim Zeigen, VS Code Icons, Knöpfe und Bereiche neben dem Chat, das Terminal dieselbe Leiste als Text. Der Eintrag im Rechtsklickmenü fehlt in VS Code; dort führt `/ticket ABC-12` zum Ticket.
 
 ## Ausprobieren
 
@@ -77,13 +82,15 @@ Um deiner Arbeit zu folgen, sieht sie sich in deiner Sitzung Folgendes an:
 - **Claudes Werkzeugaufrufe und deren Ergebnisse**, um Änderungen, Tests, Commits, Pushes, Pull Requests und Tickets zu bemerken
 - **Die Namen deiner verbundenen Werkzeuge und die Spracheinstellung von Claude Code**
 
-Der Text selbst wird weder gespeichert noch verschickt. Verwendet wird nur, was sie darin findet: Eine Ticketnummer schlägt sie in Linear nach, einen Pull Request bei GitHub.
+Der Text selbst wird weder gespeichert noch verschickt. Verwendet wird nur, was sie darin findet: Eine Ticketnummer schlägt sie in Linear oder YouTrack nach, einen Pull Request bei GitHub.
 
 Auf deinem Rechner laufen diese Befehle, alle nur lesend:
 
 - `git rev-parse` für den Branch und den aktuellen Commit, `git remote get-url origin` dafür, wo sich der Commit öffnet
 - `gh pr view`, `gh run list` und eine Abfrage mit `gh api graphql` für Pull Request, CI und Deployments, wenn du die [GitHub CLI](https://cli.github.com) hast
 - `cloud deployment:list` in Laravel-Projekten, wenn du die Laravel Cloud CLI hast
+
+Aus YouTrack liest sie, falls verbunden, deine offenen Issues und das aktive Ticket, und schreibt dort nie. Solange der Bereich **Issues** offen ist, liest sie die Liste alle zwei Minuten und nach jeder Antwort neu.
 
 Linear liest sie über die Verbindung, die du in Claude Code schon hast: das Ticket, für die Vorschau dazu den letzten Kommentar, Unteraufgaben, blockierende Tickets und den Zyklus, erneut wenn sich das Ticket geändert hat oder nach fünf Minuten. Geschrieben wird dort nur, wenn du im Seitenbereich Status oder Priorität änderst oder einen Kommentar sendest. Teamkürzel und die Adresse des Workspaces merkt sie sich auf deinem Rechner.
 
@@ -97,7 +104,7 @@ Die Befehle oben erreichen GitHub und Laravel Cloud mit der Anmeldung, die du do
 | --- | --- |
 | Keine Leiste | `/shipline` ausführen. Das blendet die Leiste ein oder aus und nennt ihren Zustand. Nach der Installation eine neue Sitzung starten oder `/reload-plugins` ausführen. |
 | Kein Pull Request, keine CI | `gh auth status` in der Shell ausführen. shipline braucht die GitHub CLI mit Anmeldung. |
-| Kein Titel oder Status am Ticket | Prüfen, ob Linear in Claude Code verbunden ist. `/shipline` nennt den letzten Fehler. |
+| Kein Titel oder Status am Ticket | Prüfen, ob Linear oder YouTrack in Claude Code verbunden ist. `/shipline` nennt den letzten Fehler. |
 | Ticketnummer wird nicht erkannt | Das Projektkürzel bei `ticket_prefixes` eintragen. |
 | Keine Deployments | Für GitHub braucht es die GitHub CLI, für Laravel Cloud deren CLI mit Anmeldung. |
 
@@ -110,6 +117,8 @@ claude --plugin-dir .
 claude plugin validate .
 claude plugin test .
 ```
+
+Für VS Code den Ordner in den Benutzereinstellungen unter `claudeCode.environmentVariables` als `CLAUDE_CODE_PLUGIN_DIRS` eintragen und eine neue Sitzung starten. Was VS Code zeichnet, steht in [`hooks/vscode.tsx`](hooks/vscode.tsx).
 
 ### Rasterprüfung
 
