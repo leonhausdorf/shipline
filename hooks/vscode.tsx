@@ -5,7 +5,7 @@
 // pointing at it: the next step is a real button, and what the desktop app explains in hover cards
 // is in the overview pane. Its chat is often a narrow side bar, so the band wraps instead of clipping.
 
-import type { ElementTable, RenderChildren, RenderElement } from 'claude-code'
+import type { ElementTable, RenderChildren, RenderElement, RenderSurface } from 'claude-code'
 
 import type { Issue, IssueRow } from '../types'
 import { BADGE_HEIGHT, CHIP_HEIGHT, flowBadge, joinedStep, stepIcon } from './badges'
@@ -196,7 +196,7 @@ export type OverviewModel = {
   /** The hash was copied a moment ago. */
   isCopied: boolean
 }
-export type OverviewActions = { insert: () => unknown; copy: () => unknown; /** Edits the ticket in the panel; null where that is not possible. */ openTicket: (() => unknown) | null }
+export type OverviewActions = { insert: () => unknown; copy: (surface: RenderSurface) => unknown; /** Edits the ticket in the panel; null where that is not possible. */ openTicket: (() => unknown) | null }
 
 /** Everything the desktop app shows in hover cards, one below the other. */
 export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & Partial<Pick<Ui, 'Svg'>>, model: OverviewModel, on: OverviewActions): RenderElement {
@@ -283,7 +283,7 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
       {commit === null ? null : (
         <Box key="commit" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.3}>
           <Text>{`Commit ${commit.short}`}</Text>
-          {centered(<Button key="copy-sha" label={model.isCopied ? say.card.copied : say.card.copyHash} dimColor onPress={() => on.copy()} />)}
+          {centered(<Button key="copy-sha" label={model.isCopied ? say.card.copied : say.card.copyHash} dimColor onPress={press => on.copy(press.surface)} />)}
           {commit.url === null || commit.host === null ? null : <Link href={commit.url}>{say.card.openOn(commit.host)}</Link>}
         </Box>
       )}

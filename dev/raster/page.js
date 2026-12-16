@@ -5,6 +5,7 @@
 /* global DATA */
 const X = 7.5
 const Y = 10
+const LH = 2 * Y
 const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', success: '#3fb950', text: '#fff' }
 
 // The grid of all cards, as in hooks/register.tsx.
@@ -69,7 +70,8 @@ function draw(node, inCard) {
       if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
       if (p.width === '100%') s += 'width:100%;'
       if (typeof p.width === 'number') s += `width:${p.width * X}px;`
-      if (typeof p.height === 'number') s += `height:${p.height * Y}px;`
+      // As in the app: spacing counts half lines (Y), a height whole lines (lh).
+      if (typeof p.height === 'number') s += `height:${p.height * LH}px;`
       if ('minWidth' in p) s += `min-width:${p.minWidth * X}px;`
       for (const kind of ['padding', 'margin']) {
         for (const [side, axis, unit] of [['Left', 'X', X], ['Right', 'X', X], ['Top', 'Y', Y], ['Bottom', 'Y', Y]]) {

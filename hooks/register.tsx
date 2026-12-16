@@ -6,7 +6,7 @@
 // names go first, then the ticket; the action stays.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderChildren } from 'claude-code'
+import type { EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
 
 import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { densityFor, titleRoom, viewOf } from './layout'
@@ -133,6 +133,8 @@ const CARD_WIDTH = 288
 const LINE_FILL = '#8b949e29'
 /** Side padding the app gives a card (14 px): the lines reach into it and run from edge to edge. */
 const CARD_PAD_X = 14 / 7.5
+/** A Box height in px. The app counts spacing in half lines (10 px) but a height in whole lines (`lh`, 20 px). */
+const tall = (px: number): number => px / 20
 const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
@@ -676,8 +678,9 @@ async function refreshCommit($: EngineInterface): Promise<void> {
 let copied: { sha: string; at: number } | null = null
 const COPIED_MS = 2000
 
-async function copySha($: EngineInterface, sha: string): Promise<void> {
-  const done = await $.ui.copy({ text: sha }).catch(() => ({ isCopied: false }))
+/** Copies on the surface that was clicked: left out, the engine copies on the session's first surface. */
+async function copySha($: EngineInterface, sha: string, surface: RenderSurface): Promise<void> {
+  const done = await $.ui.copy({ text: sha, surface }).catch(() => ({ isCopied: false }))
   if (done.isCopied) {
     copied = { sha, at: Date.now() }
     await update($, beatAtom, count => count + 1)
@@ -1290,7 +1293,7 @@ export const register: Register = (on, options) => {
       // makes the Text one, so only the area lights.
       const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
         <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={4 / 7.5} marginX={-4 / 7.5} hover={{ scope, backgroundColor: HOVER_FILL }}>
-          <Box width={16 / 7.5} height={1.6} overflow="hidden" flexDirection="column">
+          <Box width={16 / 7.5} height={tall(16)} overflow="hidden" flexDirection="column">
             <Box display="none" flexShrink={0} hover={{ display: 'flex', scope }}>
               <Svg source={themed(OPEN_ARROW)} alt="" width={16} height={16} />
             </Box>
@@ -1298,7 +1301,7 @@ export const register: Register = (on, options) => {
               <Svg source={themed(icon)} alt={alt} width={16} height={16} />
             </Box>
           </Box>
-          <Box marginLeft={-16 / 7.5} width={16 / 7.5} height={1.6} overflow="hidden">
+          <Box marginLeft={-16 / 7.5} width={16 / 7.5} height={tall(16)} overflow="hidden">
             <Link href={href}>
               <Text size="caption" wrap="clip" color={CLEAR}>
                 {'\u2007\u2007\u2007\u2007'}
@@ -1308,7 +1311,7 @@ export const register: Register = (on, options) => {
         </Box>
       )
       /** Divider of every card; `around` is the room above and below it, in app lines (10 px). */
-      const divider = (around = 0): RenderChildren => <Box height={0.1} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
+      const divider = (around = 0): RenderChildren => <Box height={tall(1)} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
       const previewBody = (p: Preview): RenderChildren => (
         // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
         // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
@@ -1353,9 +1356,9 @@ export const register: Register = (on, options) => {
                   {commit === null ? null : <Text size="footnote" dimColor>{commit.short}</Text>}
                   {/* In the app the hidden button keeps its height (about 40 px): a 16 px clip keeps the row at 16. */}
                   {commit === null ? null : (
-                    <Box height={1.6} overflow="hidden" flexDirection="column" justifyContent="center">
+                    <Box height={tall(16)} overflow="hidden" flexDirection="column" justifyContent="center">
                       <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
-                        <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
+                        <Button key="copy-sha" label={t().card.copyHash} plain onPress={press => copySha($, commit.sha, press.surface)}>
                           <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
                         </Button>
                       </Box>
@@ -1631,7 +1634,7 @@ export const register: Register = (on, options) => {
       },
       {
         insert: () => toPrompt($, prompt),
-        copy: () => (commit === null ? undefined : copySha($, commit.sha)),
+        copy: (surface: RenderSurface) => (commit === null ? undefined : copySha($, commit.sha, surface)),
         openTicket: isLinearTicket(current.ticket) ? () => openPanel($) : null,
       },
     )
