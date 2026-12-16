@@ -32,6 +32,7 @@ A ticket at the start of a merged title counts as finished and goes into the nex
 - `claude plugin validate .` and `claude plugin test .` pass. CI runs them on Linux, Windows and macOS and must be green.
 - The **Rules** check verifies the title or issue link and the absence of AI attribution.
 - When behavior changes, tests change with it.
+- Build a change to the drawing in the live preview first: `node dev/raster/serve.mjs`, then open http://localhost:4517/. It draws the real plugin code with the rules of the desktop app, with hover, light and dark, and 100 or 120 % zoom. Look at it in the app once it is right there.
 - When the drawing changes (band, cards, [`hooks/vscode.tsx`](hooks/vscode.tsx)), `node dev/raster/run.mjs` reports no findings, and the description says which surfaces and themes you looked at: desktop app, VS Code, terminal, light and dark.
 
 ## Changelog and versions
