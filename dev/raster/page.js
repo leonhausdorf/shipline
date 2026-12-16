@@ -9,9 +9,11 @@ const COLORS = { warning: '#e2b203', error: '#f85149', claude: '#d97757', succes
 
 // The grid of all cards, as in hooks/register.tsx.
 const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (the card with the heading-size title) has its own grid: 6 px inside every group and between chips,
+// The ticket preview (the card with the heading-size title) has its own grid: 16 px between groups, 20 px after the
+// chips (framed, they look larger), 8 px from head to title, 12 px from the line to the comment, otherwise 6 px inside
+// a group and between chips,
 // 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
-const PREVIEW_RULE = { group: 16, inner: 6, chip: 20, avatar: 16 }
+const PREVIEW_RULE = { group: 16, afterChips: 20, head: 8, afterLine: 12, inner: 6, chip: 20, avatar: 16 }
 // Type scale of the app (app bundle, December 2026): size in px and line height in px.
 const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20] }
 const WEIGHTS = { regular: 400, medium: 500, semibold: 600, bold: 600 }
@@ -172,18 +174,22 @@ function measurePreview(body, fault) {
 
   // Spacing, exact: groups 12 px apart, 4 px inside every group, everything flush left and right.
   const groups = [...body.children].filter(el => box(el).height > 0)
+  const isChips = el => el.querySelector(':scope > .svg') !== null && [...el.children].every(c => box(c).height === PREVIEW_RULE.chip)
+  const isLine = el => el?.classList.contains('svg') && box(el).height <= 1
   for (let i = 1; i < groups.length; i++) {
     const gap = box(groups[i]).top - box(groups[i - 1]).bottom
-    if (!near(gap, PREVIEW_RULE.group)) fault(`${PREVIEW_RULE.group} px zwischen den Gruppen`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
+    const want = isChips(groups[i - 1]) ? PREVIEW_RULE.afterChips : PREVIEW_RULE.group
+    if (!near(gap, want)) fault(`${want} px zwischen den Gruppen`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
   }
   for (const group of groups) {
     if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
     for (const column of [group, ...group.querySelectorAll('.x')]) {
       if (getComputedStyle(column).flexDirection !== 'column') continue
       const items = [...column.children].filter(el => box(el).height > 0)
+      const want = column === groups[0] ? PREVIEW_RULE.head : isLine(items[0]) ? PREVIEW_RULE.afterLine : PREVIEW_RULE.inner
       for (let i = 1; i < items.length; i++) {
         const gap = box(items[i]).top - box(items[i - 1]).bottom
-        if (!near(gap, PREVIEW_RULE.inner)) fault(`${PREVIEW_RULE.inner} px innerhalb einer Gruppe`, `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+        if (!near(gap, want)) fault(`${want} px innerhalb einer Gruppe`, `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
       }
     }
   }
@@ -330,8 +336,8 @@ window.focus = (anchors, grid) => {
   const picked = [...document.querySelectorAll('#cards figure')].filter(f => keys.some(k => f.querySelector('figcaption').textContent.endsWith(` · ${k}`)))
   const host = document.getElementById('focus')
   host.innerHTML = picked.map(f => f.outerHTML).join('')
-  if (!grid) host.querySelectorAll('.cg').forEach(g => g.remove())
-  else host.querySelectorAll('.card').forEach(guides)
+  // The gallery cards already carry their guides; the clean view drops them with the grid.
+  if (!grid) host.querySelectorAll('.cg, .guide').forEach(g => g.remove())
   return picked.length
 }
 

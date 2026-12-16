@@ -109,6 +109,8 @@ const REACH = { paddingY: 1, marginY: -1 }
 type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+/** One px line above the latest comment in the preview; the gaps around it come from the layout. */
+const HAIRLINE = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="1"><path d="M0 .5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
@@ -986,7 +988,8 @@ export const register: Register = (on, options) => {
       // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
       const previewBody = (p: Preview): RenderChildren => (
         <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.6}>
-          <Box flexDirection="column" rowGap={0.6}>
+          {/* 8 px from head to title, so the small head does not cling to the title. */}
+          <Box flexDirection="column" rowGap={0.8}>
             <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                 {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
@@ -997,18 +1000,23 @@ export const register: Register = (on, options) => {
             </Box>
             <Text size="heading" weight="semibold">{p.title}</Text>
           </Box>
-          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6}>
+          {/* Framed chips look larger than they are: 4 px more below them, when something follows. */}
+          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6} {...(p.description !== '' || p.comment !== null ? { marginBottom: 0.4 } : {})}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
           </Box>
           {p.description === '' ? null : <Text size="footnote" dimColor>{p.description}</Text>}
           {p.comment === null ? null : (
-            <Box flexDirection="column" rowGap={0.6}>
-              <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
-                <Svg source={p.comment.avatar} alt="" width={16} height={16} />
-                <Text size="footnote" weight="semibold">{p.comment.author}</Text>
-                <Text size="footnote" dimColor>{p.comment.when}</Text>
+            // A fine line sets the latest comment apart from the ticket itself: 16 px above it, 12 px below.
+            <Box flexDirection="column" rowGap={1.2}>
+              <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
+              <Box flexDirection="column" rowGap={0.6}>
+                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+                  <Svg source={p.comment.avatar} alt="" width={16} height={16} />
+                  <Text size="footnote" weight="semibold">{p.comment.author}</Text>
+                  <Text size="footnote" dimColor>{p.comment.when}</Text>
+                </Box>
+                <Text size="footnote" dimColor>{p.comment.text}</Text>
               </Box>
-              <Text size="footnote" dimColor>{p.comment.text}</Text>
             </Box>
           )}
         </Box>
