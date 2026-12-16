@@ -62,6 +62,7 @@ function draw(node, inCard) {
         if (key in p) s += `${css}:${p[key]};`
       }
       if ('rowGap' in p) s += `row-gap:${p.rowGap * Y}px;`
+      if (p.backgroundColor) s += `background:${p.backgroundColor};`
       if ('columnGap' in p) s += `column-gap:${p.columnGap * X}px;`
       if (p.borderStyle) s += 'border:1px solid transparent;border-radius:8px;position:relative;'
       if (p.width === '100%') s += 'width:100%;'
@@ -201,7 +202,7 @@ function measurePreview(body, fault) {
   // Spacing, exact: groups 12 px apart, 4 px inside every group, everything flush left and right.
   const groups = [...body.children].filter(el => box(el).height > 0)
   const isChips = el => el.querySelector(':scope > .svg') !== null && [...el.children].every(c => box(c).height === PREVIEW_RULE.chip)
-  const isLine = el => el?.classList.contains('svg') && box(el).height <= 1
+  const isLine = el => el !== null && el !== undefined && box(el).height > 0 && box(el).height <= 1.5 && el.children.length === 0
   // Head, title and chips belong together (12 px); description, comment and footer stand a little apart (16 px).
   for (let i = 1; i < groups.length; i++) {
     const gap = box(groups[i]).top - box(groups[i - 1]).bottom
@@ -241,10 +242,17 @@ function measurePreview(body, fault) {
     if (middles.length > 1 && Math.max(...middles) - Math.min(...middles) > 1.05) fault('Elemente einer Zeile mittig', `${(Math.max(...middles) - Math.min(...middles)).toFixed(1)} px Versatz in „${row.textContent.trim().slice(0, 30)}“`)
   }
 
+  // In the app a hidden Button keeps its height (seen at about 40 px): a button shown on hover needs a fixed clip.
+  for (const reveal of body.querySelectorAll('.reveal')) {
+    if (!reveal.querySelector('.cardbtn, button')) continue
+    const clip = reveal.parentElement
+    const style = clip?.getAttribute('style') ?? ''
+    if (!/overflow:hidden/.test(style) || !/height:\d/.test(style)) fault('Knopf, der beim Zeigen erscheint, liegt in einem festen Ausschnitt', reveal.textContent.trim() || 'Knopf')
+  }
   // Chips 20 px, icons and avatars 16 px, the status label 17 px; chips 4 px apart, rows flush left and 4 px apart.
   for (const svg of body.querySelectorAll('.svg')) {
     const r = box(svg)
-    if (r.height <= 1) continue
+    if (r.height <= 1.5) continue
     if (![PREVIEW_RULE.chip, PREVIEW_RULE.avatar, 17].includes(r.height)) fault('Chips 20, Icons 16, Status 17 px hoch', `${svg.querySelector('title')?.textContent ?? ''}: ${r.height} px`)
   }
   const chips = [...body.querySelectorAll('.svg')].filter(s => box(s).height === PREVIEW_RULE.chip)
@@ -277,7 +285,7 @@ function measurePreview(body, fault) {
   }
   // Order of the groups: head and title, chips, description, comment.
   const kind = g =>
-    g === groups[0] ? 'head' : g === title || g.contains(title) ? 'title' : isChips(g) ? 'chips' : g.querySelector('a') ? 'footer' : isLine(g.querySelector('.svg')) ? 'comment' : 'text'
+    g === groups[0] ? 'head' : g === title || g.contains(title) ? 'title' : isChips(g) ? 'chips' : g.querySelector('a') ? 'footer' : isLine(g.firstElementChild) ? 'comment' : 'text'
   const order = groups.map(kind)
   const expected = ['head', 'title', 'chips', 'text', 'comment', 'footer'].filter(k => order.includes(k))
   if (order.join() !== expected.join()) fault('Reihenfolge Kopf, Titel, Chips, Beschreibung, Kommentar, Fußzeile', order.join(', '))

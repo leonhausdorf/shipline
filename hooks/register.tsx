@@ -113,8 +113,11 @@ const REACH = { paddingY: 1, marginY: -1 }
 type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
-/** One px line above the latest comment in the preview; the gaps around it come from the layout. */
-const HAIRLINE = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="1"><path d="M0 .5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
+/**
+ * One px line above comment and footer in the preview. A Box with a fill, not an Svg: the browser snaps box edges to
+ * device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
+ */
+const LINE_FILL = '#8b949e47'
 const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
@@ -1089,7 +1092,7 @@ export const register: Register = (on, options) => {
           )}
           {p.comment === null ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
+              <Box height={0.1} backgroundColor={LINE_FILL} />
               <Box flexDirection="column" rowGap={0.6}>
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                   <Svg source={p.comment.avatar} alt="" width={16} height={16} />
@@ -1102,17 +1105,20 @@ export const register: Register = (on, options) => {
           )}
           {commit === null && p.url === '' ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Svg source={themed(HAIRLINE)} alt="" width={CARD_WIDTH} height={1} />
+              <Box height={0.1} backgroundColor={LINE_FILL} />
               <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
                 {/* The commit on the left; pointing at it shows the copy button right next to the hash. */}
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
                   {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
-                  {commit === null ? null : <Text size="caption" mono dimColor>{commit.short}</Text>}
+                  {commit === null ? null : <Text size="footnote" dimColor>{commit.short}</Text>}
+                  {/* In the app the hidden button keeps its height (about 40 px): a 16 px clip keeps the row at 16. */}
                   {commit === null ? null : (
-                    <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
-                      <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
-                        <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
-                      </Button>
+                    <Box height={1.6} overflow="hidden" flexDirection="column" justifyContent="center">
+                      <Box display="none" hover={{ display: 'flex', scope: COMMIT_SCOPE }}>
+                        <Button key="copy-sha" label={t().card.copyHash} plain onPress={() => copySha($, commit.sha)}>
+                          <Svg source={themed(copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS ? COPIED_ICON : COPY_ICON)} alt={t().card.copyHash} width={16} height={16} />
+                        </Button>
+                      </Box>
                     </Box>
                   )}
                 </Box>
