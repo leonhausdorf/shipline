@@ -54,7 +54,7 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
 
 /** A ticket preview in the compact style of Linear, drawn by register.tsx. */
 export type Preview = {
-  /** Head as in the band: priority icon with tooltip and number on the left, the status in its color on the right. */
+  /** Head as in the band: priority icon and number on the left, the status written out in its color on the right. */
   head: { priority: string; id: string; status: Drawn }
   title: string
   /** Warnings first (blocked, SLA), then assignee, due date, release or cycle and sub-issues when there are any. */
@@ -64,7 +64,7 @@ export type Preview = {
 }
 
 /**
- * Lengths at the sizes of the app: the title semibold at 14 px fits about 36 characters a line, the
+ * Lengths at the sizes of the app: the title semibold at 15 px fits about 34 characters a line, the
  * footnote text at 13 px about 44. Two lines of title, three of description, two of comment.
  */
 const PREVIEW = { title: 70, description: 130, comment: 88 }

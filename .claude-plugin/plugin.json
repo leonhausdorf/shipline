@@ -1,6 +1,6 @@
 {
   "name": "shipline",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work",
   "author": {
     "name": "Leon Hausdorf",

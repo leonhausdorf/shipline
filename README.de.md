@@ -12,7 +12,7 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 - **Schlägt den nächsten Schritt vor.** Ein Klick legt einen fertigen Auftrag ins Eingabefeld. Abgeschickt wird erst, wenn du Enter drückst.
 - **Zeigt den Pull Request** mit Zustand und CI, auch Konflikte und verlangte Änderungen.
 - **Zeigt Deployments** von GitHub Actions, GitHub Deployments und Laravel Cloud.
-- **Kennt dein Ticket.** Ist Linear verbunden, siehst du Titel, Status und Priorität. `/ticket` öffnet einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
+- **Kennt dein Ticket.** Ist Linear verbunden, siehst du Titel, Status und Priorität. Zeigst du auf Nummer oder Titel, erscheint eine Vorschau mit Zuständig, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. `/ticket` öffnet einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
 - **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen.
 
 ![Beim Zeigen auf den nächsten Schritt steht dort, dass Tests fehlgeschlagen sind und welchen Auftrag ein Klick ins Eingabefeld legt](docs/next-step-de-light.png)

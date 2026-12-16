@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## 1.1.0
+
+- Hover over the ticket number or title to see the ticket: priority, status, title, assignee, due date, release or cycle, sub-issues, a short description and the latest comment
+- Blocked tickets, overdue or due dates and SLAs at risk show as colored chips, only when they apply
+- The preview reads Linear again only when the ticket changed or after five minutes, never while you hover
+- For contributors: `node dev/raster/run.mjs` draws the band and every card from the real code and checks them against the grid; in Claude Code it runs as a Stop hook
+
 ## 1.0.2
 
 - The readme says exactly what shipline looks at, and has examples and help for common problems

@@ -12,7 +12,7 @@ A band above the Claude Code prompt that shows where your work stands and what i
 - **Suggests the next step.** Click it, and a ready-made request lands in your prompt. Nothing is sent until you press Enter.
 - **Shows the pull request** with its state and CI, including conflicts and requested changes.
 - **Shows deployments** from GitHub Actions, GitHub Deployments and Laravel Cloud.
-- **Knows your ticket.** With Linear connected you see title, status and priority, and `/ticket` opens a panel where you can search, comment and change the status.
+- **Knows your ticket.** With Linear connected you see title, status and priority. Hover over the number or title for a preview with assignee, due date, release, sub-issues, the latest comment and what blocks it, and `/ticket` opens a panel where you can search, comment and change the status.
 - **Explains every icon.** Hover over anything in the desktop app to see what it means.
 
 ![Hovering over the next step explains that a test run failed and which request a click puts into the prompt](docs/next-step-en-light.png)
