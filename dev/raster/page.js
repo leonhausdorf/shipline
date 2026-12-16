@@ -10,7 +10,7 @@ const COLORS = { text: 'var(--cds-text-primary)', inactive: 'var(--cds-text-seco
 const color = value => COLORS[value] ?? value
 
 // The grid of all cards, as in hooks/register.tsx.
-const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 4, 8], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
+const RULE = { width: 288, icon: [24, 20], line: 20, gaps: [0, 6], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
 // The ticket preview (the card with the heading-size title) has its own grid: head, title and chips 12 px apart,
 // description, comment and footer 16 px, 12 px from a line to what it opens, otherwise 6 px inside a group and
 // between chips,
@@ -220,7 +220,7 @@ function measureCard(card, where, out) {
       const gap = box(items[i]).top - box(items[i - 1]).bottom
       if (isDivider(items[i]) || isDivider(items[i - 1])) {
         if (!near(gap, (RULE.divider - 1) / 2)) fault('Trennlinie 25 px', `${gap.toFixed(1)} px Abstand vor „${items[i].textContent.trim().slice(0, 30) || 'Linie'}“`)
-      } else if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+      } else if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 6 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
     }
   }
   // A divider drawn as an image stays inside the padding and looks different from the others.
