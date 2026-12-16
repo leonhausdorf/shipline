@@ -126,14 +126,12 @@ const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, ma
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
 const REACH = { paddingY: 1, marginY: -1 }
 const CARD_WIDTH = 288
-const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
 /**
- * One px line above comment and footer in the preview, quieter than the dividers of the other cards. A Box with a fill,
- * not an Svg: the browser snaps box edges to device pixels, an image of 1 px lands between two at 120 % zoom and looks
- * twice as thick.
+ * The one line every card divides with: 1 px, quiet, from edge to edge. A Box with a fill, not an Svg: the browser snaps
+ * box edges to device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
  */
 const LINE_FILL = '#8b949e29'
-/** Side padding the app gives a card (14 px): the preview's lines reach into it and run from edge to edge. */
+/** Side padding the app gives a card (14 px): the lines reach into it and run from edge to edge. */
 const CARD_PAD_X = 14 / 7.5
 const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
@@ -1309,6 +1307,8 @@ export const register: Register = (on, options) => {
           </Box>
         </Box>
       )
+      /** Divider of every card; `around` is the room above and below it, in app lines (10 px). */
+      const divider = (around = 0): RenderChildren => <Box height={0.1} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
       const previewBody = (p: Preview): RenderChildren => (
         // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
         // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
@@ -1332,7 +1332,7 @@ export const register: Register = (on, options) => {
           )}
           {p.comment === null ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Box height={0.1} marginX={-CARD_PAD_X} backgroundColor={LINE_FILL} />
+              {divider()}
               <Box flexDirection="column" rowGap={0.6}>
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
                   <Svg source={p.comment.avatar} alt="" width={16} height={16} />
@@ -1345,7 +1345,7 @@ export const register: Register = (on, options) => {
           )}
           {commit === null && p.url === '' ? null : (
             <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              <Box height={0.1} marginX={-CARD_PAD_X} backgroundColor={LINE_FILL} />
+              {divider()}
               <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
                 {/* The commit on the left; pointing at it shows the copy button right next to the hash. */}
                 <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
@@ -1391,7 +1391,7 @@ export const register: Register = (on, options) => {
         ].filter(part => part !== null)
         return (
           <Box flexDirection="column" width={CARD_WIDTH / 7.5}>
-            {parts.flatMap((part, index) => (index === 0 ? [part] : [<Svg source={themed(DIVIDER)} alt="" width={CARD_WIDTH} height={25} />, part]))}
+            {parts.flatMap((part, index) => (index === 0 ? [part] : [divider(1.2), part]))}
           </Box>
         )
       }

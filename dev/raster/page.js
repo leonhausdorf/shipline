@@ -127,8 +127,8 @@ function measureCard(card, where, out) {
     const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
     const r = clip && body.contains(clip) ? box(clip) : box(el)
     if (r.width === 0 && r.height === 0) continue
-    // The preview's lines run through the card's padding, from edge to edge.
-    if (isPreview && el.classList.contains('x') && r.height <= 1.5 && el.children.length === 0) {
+    // Every card's lines run through the card's padding, from edge to edge.
+    if (el.classList.contains('x') && r.height <= 1.5 && el.children.length === 0) {
       const pad = parseFloat(getComputedStyle(card).paddingLeft)
       if (!near(r.left, b.left - pad) || !near(r.right, b.right + pad)) fault('Linie von Kartenrand zu Kartenrand', `${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Rand ${(b.left - pad).toFixed(0)} bis ${(b.right + pad).toFixed(0)}`)
       continue
@@ -153,18 +153,20 @@ function measureCard(card, where, out) {
     const h = box(getComputedStyle(text).display === 'inline' ? text.parentElement : text).height
     if (h > 0 && Math.abs(h / RULE.line - Math.round(h / RULE.line)) > 0.03) fault('Zeilenhöhe 20 px', `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
   }
-  // Gaps between stacked siblings: 0, 4 or 8 px; dividers 25 px.
+  // Gaps between stacked siblings: 0, 4 or 8 px; a divider has 12 px above and below, 25 px in all.
+  const isDivider = el => el.classList.contains('x') && box(el).height <= 1.5 && el.children.length === 0
   for (const column of [body, ...body.querySelectorAll('.x')]) {
     if (getComputedStyle(column).flexDirection !== 'column') continue
     const items = [...column.children].filter(el => box(el).height > 0)
     for (let i = 1; i < items.length; i++) {
       const gap = box(items[i]).top - box(items[i - 1]).bottom
-      if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+      if (isDivider(items[i]) || isDivider(items[i - 1])) {
+        if (!near(gap, (RULE.divider - 1) / 2)) fault('Trennlinie 25 px', `${gap.toFixed(1)} px Abstand vor „${items[i].textContent.trim().slice(0, 30) || 'Linie'}“`)
+      } else if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 4 px oder 8 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
     }
   }
-  for (const divider of body.querySelectorAll(':scope > .svg')) {
-    if (!near(box(divider).height, RULE.divider)) fault('Trennlinie 25 px', `${box(divider).height} px`)
-  }
+  // A divider drawn as an image stays inside the padding and looks different from the others.
+  for (const image of body.querySelectorAll(':scope > .svg')) fault('Trennlinie wie in jeder Karte', `Bild ${box(image).width} × ${box(image).height} px statt Linie von Rand zu Rand`)
   // Heading: value left, kind right, at least 15 px apart, both on one line.
   for (const head of body.querySelectorAll('.x[style*="space-between"]')) {
     const [value, kind] = head.children

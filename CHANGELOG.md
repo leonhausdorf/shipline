@@ -5,7 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 ## Unreleased
 
 - In the preview's footer a logo turns into an arrow while you point at it, and the links show no underline
-- The preview's lines are quieter and run across the whole card
+- Every card divides with the same quiet line, running across the whole card
 
 ## 1.2.0
 
