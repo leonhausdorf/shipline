@@ -46,6 +46,8 @@ function draw(node, inCard) {
       if (p.mono) style += 'font-family:"Cascadia Mono",Consolas,monospace;'
       if (p.size && SIZES[p.size]) style += `font-size:${SIZES[p.size][0]}px;line-height:${SIZES[p.size][1]}px;`
       if (p.wrap === 'truncate') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;vertical-align:top;'
+      // As in the app: clipped text is an inline block without the ellipsis.
+      if (p.wrap === 'clip') style += 'display:inline-block;max-width:100%;white-space:pre;overflow:hidden;vertical-align:top;'
       // Hover colors of a group are kept aside, so the grid view can show the pointed-at state.
       // The engine puts hover on the node, as for Boxes.
       const hov = node.hover ?? p.hover
@@ -196,6 +198,8 @@ function measurePreview(body, fault) {
     const clip = link.closest('.x[style*="overflow:hidden"]')
     const [target, want] = clip && body.contains(clip) ? [clip, 16] : [link, 20]
     if (!near(box(target).height, want)) fault(`Knopf ${want} px hoch`, `${link.textContent.trim() || 'Icon-Link'}: ${box(target).height.toFixed(1)} px`)
+    // The app underlines a link on hover, but not an inline block in it: an icon link's text is one.
+    if (clip && body.contains(clip) && [...link.querySelectorAll('.t')].some(t => getComputedStyle(t).display !== 'inline-block')) fault('Icon-Link ohne Unterstreichung', 'Text im Link ist kein Inline-Block (wrap "clip")')
   }
   for (const text of texts) {
     if (text.closest('a')) continue

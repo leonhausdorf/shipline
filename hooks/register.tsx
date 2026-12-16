@@ -1044,25 +1044,25 @@ export const register: Register = (on, options) => {
       // A logo that opens its page. Pointed at, the logo gives its place to an arrow, so the place says where at rest
       // and that a click opens it while pointed at; logo and arrow sit on a quiet rounded fill like the ticket area in
       // the band, and padding and negative margin of the same size keep the layout as it is.
-      // The app can only reveal on hover, not hide: the logo is placed in a 16 px clip and moves out of it below while
-      // pointed at, the arrow is revealed in its place. Nothing else moves.
+      // The app can only reveal on hover, not hide: in a 16 px clip the arrow is revealed above the logo and pushes it
+      // out below. Nothing else moves.
       // The app allows no Svg inside a Link, so the link lies over the place as transparent figure spaces, drawn last so
-      // it is on top. Its type is large: the underline the app draws on hover sits below the 16 px clip, only the area
-      // stays.
+      // it is on top. The app underlines a link on hover, but not what is drawn as an inline block in it: wrap "clip"
+      // makes the Text one, so only the area lights.
       const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
         <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={4 / 7.5} marginX={-4 / 7.5} hover={{ scope, backgroundColor: HOVER_FILL }}>
           <Box width={16 / 7.5} height={1.6} overflow="hidden" flexDirection="column">
-            <Box position="absolute" top={0} left={0} hover={{ scope, top: 2 }}>
-              <Svg source={themed(icon)} alt={alt} width={16} height={16} />
-            </Box>
-            <Box display="none" hover={{ display: 'flex', scope }}>
+            <Box display="none" flexShrink={0} hover={{ display: 'flex', scope }}>
               <Svg source={themed(OPEN_ARROW)} alt="" width={16} height={16} />
+            </Box>
+            <Box flexShrink={0}>
+              <Svg source={themed(icon)} alt={alt} width={16} height={16} />
             </Box>
           </Box>
           <Box marginLeft={-16 / 7.5} width={16 / 7.5} height={1.6} overflow="hidden">
             <Link href={href}>
-              <Text size="title" color={CLEAR}>
-                {'\u2007\u2007\u2007'}
+              <Text size="caption" wrap="clip" color={CLEAR}>
+                {'\u2007\u2007\u2007\u2007'}
               </Text>
             </Link>
           </Box>
