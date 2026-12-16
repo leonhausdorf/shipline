@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { densityFor, titleRoom, viewOf } from './layout'
-import { alertsOf, ticketPreview } from './cards'
+import { ticketPreview, warningChips } from './cards'
 import { commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
 import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
@@ -123,40 +123,46 @@ describe('Ticket preview', () => {
     expect(cutWords('kurz', 24)).toBe('kurz')
   })
 
-  test('warnings only when they apply', async () => {
-    expect(alertsOf(base, latest(), NOW)).toEqual([])
-    expect(alertsOf({ ...base, blockedBy: ['ABC-10'] }, null, NOW)).toEqual([])
-    expect(alertsOf({ ...base, blockedBy: ['ABC-10', 'ABC-11'] }, latest({ openBlockers: ['ABC-10', 'ABC-11'] }), NOW)).toEqual([{ text: 'Blockiert durch ABC-10 und 1 weitere', tone: 'warning' }])
-    expect(alertsOf({ ...base, dueDate: '2026-12-14' }, latest(), NOW)).toEqual([{ text: 'Überfällig seit 2 Tagen', tone: 'error' }])
-    expect(alertsOf({ ...base, dueDate: '2026-12-15' }, latest(), NOW)[0]?.text).toBe('Überfällig seit 1 Tag')
-    expect(alertsOf({ ...base, dueDate: '2026-12-16' }, latest(), NOW)).toEqual([{ text: 'Heute fällig', tone: 'warning' }])
-    expect(alertsOf({ ...base, dueDate: '2026-12-20' }, latest(), NOW)).toEqual([])
-    expect(alertsOf({ ...base, slaBreachesAt: '2026-12-16T11:00:00' }, latest(), NOW)).toEqual([{ text: 'SLA überschritten', tone: 'error' }])
-    expect(alertsOf({ ...base, slaHighRiskAt: '2026-12-16T11:00:00', slaBreachesAt: '2026-12-16T15:00:00' }, latest(), NOW)[0]?.tone).toBe('warning')
+  test('warnings only when they apply, as chips', async () => {
+    const alts = (issue: typeof base, known = latest()) => ticketPreview(issue, known, NOW).chips.map(chip => chip.alt)
+    expect(warningChips(base, latest(), NOW)).toEqual([])
+    // Blockers count only once they are known to be open.
+    expect(warningChips({ ...base, blockedBy: ['ABC-10'] }, null, NOW)).toEqual([])
+    expect(alts({ ...base, blockedBy: ['ABC-10', 'ABC-11'] }, latest({ openBlockers: ['ABC-10', 'ABC-11'] }))[0]).toBe('Blockiert durch ABC-10 und 1 weitere')
+    expect(alts({ ...base, slaBreachesAt: '2026-12-16T11:00:00' })[0]).toBe('SLA überschritten')
+    expect(alts({ ...base, slaHighRiskAt: '2026-12-16T11:00:00', slaBreachesAt: '2026-12-16T15:00:00' })[0]).toContain('SLA endet')
+    // The due date colors its own chip instead of a line of its own.
+    expect(alts({ ...base, dueDate: '2026-12-14' })).toEqual(['Mara Lindholt', 'Überfällig seit 2 Tagen'])
+    expect(alts({ ...base, dueDate: '2026-12-15' })[1]).toBe('Überfällig seit 1 Tag')
+    expect(alts({ ...base, dueDate: '2026-12-16' })[1]).toBe('Heute fällig')
+    expect(alts({ ...base, dueDate: '2026-12-20' })[1]).toBe('Fällig am 20. Dez.')
+    const red = ticketPreview({ ...base, dueDate: '2026-12-14' }, latest(), NOW).chips[1]!.source
+    expect(red).toContain('#f85149')
+    expect(red).toContain('Überfällig · 2 Tage')
     // A closed ticket warns about nothing.
-    expect(alertsOf({ ...base, statusType: 'completed', dueDate: '2026-12-01' }, latest(), NOW)).toEqual([])
+    expect(alts({ ...base, statusType: 'completed', dueDate: '2026-12-01', slaBreachesAt: '2026-12-01T00:00:00' })).toEqual(['Mara Lindholt'])
   })
 
   test('head as in the band, then assignee, due date, release or cycle, sub-issues', async () => {
-    const plain = ticketPreview(base, latest(), 'panel', NOW)
+    const plain = ticketPreview(base, latest(), NOW)
     expect(plain.head.id).toBe('ABC-12')
-    expect(plain.head.status).toBe('In Progress')
     expect(plain.head.priority).toContain('Priorität: Hoch')
+    // Status written out, icon and word in the same color.
+    expect(plain.head.status.alt).toBe('Status: In Progress')
+    expect(plain.head.status.source.match(/#e2b203/g)?.length).toBeGreaterThan(1)
     expect(plain.chips.map(chip => chip.alt)).toEqual(['Mara Lindholt'])
-    expect(plain.hint).toBe('Klick: Seitenbereich')
     expect(plain.comment).toBe(null)
-    expect(ticketPreview({ ...base, priority: 0 }, latest(), 'panel', NOW).head.priority).toBe('')
-    const full = ticketPreview({ ...base, assignee: null, dueDate: '2026-12-20', release: '1.4.0' }, latest({ children: { done: 2, total: 5 }, comment: { author: 'Jonas Vehrkamp', body: '**Geht** jetzt', at: '2026-12-15T14:02:00Z' } }), 'browser', NOW)
+    expect(ticketPreview({ ...base, priority: 0 }, latest(), NOW).head.priority).toBe('')
+    const full = ticketPreview({ ...base, assignee: null, dueDate: '2026-12-20', release: '1.4.0' }, latest({ children: { done: 2, total: 5 }, comment: { author: 'Jonas Vehrkamp', body: '**Geht** jetzt', at: '2026-12-15T14:02:00Z' } }), NOW)
     expect(full.chips.map(chip => chip.alt)).toEqual(['Niemand zuständig', 'Fällig am 20. Dez.', 'Release 1.4.0', '2 von 5 Unteraufgaben erledigt'])
     expect(full.comment?.text).toBe('Geht jetzt')
-    expect(full.hint).toBe('Klick: Browser')
     // Without a release the cycle stands in its place.
-    expect(ticketPreview({ ...base, cycleId: 'c1' }, latest({ cycle: 'Zyklus 51' }), 'panel', NOW).chips.map(chip => chip.alt)).toEqual(['Mara Lindholt', 'Zyklus 51'])
+    expect(ticketPreview({ ...base, cycleId: 'c1' }, latest({ cycle: 'Zyklus 51' }), NOW).chips.map(chip => chip.alt)).toEqual(['Mara Lindholt', 'Zyklus 51'])
     expect(cycleName({ cycles: [{ id: 'c1', number: 51, name: null }] }, 'c1', n => `Zyklus ${n}`)).toBe('Zyklus 51')
     expect(cycleName([{ id: 'c1', number: 51, name: 'Endspurt' }], 'c1', n => `Zyklus ${n}`)).toBe('Endspurt')
     expect(cycleName([], 'c1', n => `Zyklus ${n}`)).toBe(null)
     // Data of another ticket is not used.
-    expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), 'panel', NOW).chips.length).toBe(1)
+    expect(ticketPreview(base, latest({ of: 'ABC-99', children: { done: 1, total: 2 } }), NOW).chips.length).toBe(1)
   })
 })
 
@@ -183,7 +189,6 @@ describe('Interaction', () => {
     // Every card explains its element; the button says what the click does.
     expect(drawn).toContain('Sollte bald drankommen.')
     expect(drawn).toContain('Daran wird gerade gearbeitet.')
-    expect(drawn).toContain('Klick: Seitenbereich')
     expect(drawn).toContain('"key":"preview"')
     expect(drawn).toContain('Legt diesen Auftrag ins Eingabefeld')
     // Default tooltips would only exist in interactive images.

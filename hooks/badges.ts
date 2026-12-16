@@ -87,6 +87,24 @@ export function pillSvg(icon: string, text: string, fill: string, alt: string, a
   return { source, width, alt }
 }
 
+/** Segoe UI medium at 13 px, measured in Chromium (December 2026); widths scale with the size. Others count as 7.2. */
+const MEDIUM_13: Record<string, number> = {"0": 7.22, "1": 5.23, "2": 7.22, "3": 7.22, "4": 7.49, "5": 7.22, "6": 7.26, "7": 6.97, "8": 7.22, "9": 7.26, " ": 3.57, "!": 3.95, "\"": 5.69, "#": 7.69, "$": 7.22, "%": 10.92, "&": 9.3, "'": 3.36, "(": 4.32, ")": 4.32, "*": 5.64, "+": 9.03, ",": 3.14, "-": 5.22, ".": 3.14, "/": 5.38, ":": 3.14, ";": 3.14, "<": 9.03, "=": 9.03, ">": 9.03, "?": 5.77, "@": 12.41, "A": 8.73, "B": 7.85, "C": 8.07, "D": 9.32, "E": 6.73, "F": 6.53, "G": 9.06, "H": 9.56, "I": 3.79, "J": 5.15, "K": 7.94, "L": 6.35, "M": 12.02, "N": 9.97, "O": 9.83, "P": 7.6, "Q": 9.83, "R": 8.09, "S": 7.08, "T": 7.17, "U": 9.14, "V": 8.34, "W": 12.56, "X": 8.05, "Y": 7.5, "Z": 7.63, "[": 4.32, "\\": 5.26, "]": 4.32, "^": 9.03, "_": 5.4, "`": 3.75, "a": 6.79, "b": 7.83, "c": 6.11, "d": 7.83, "e": 6.91, "f": 4.48, "g": 7.83, "h": 7.57, "i": 3.4, "j": 3.4, "k": 6.82, "l": 3.4, "m": 11.51, "n": 7.59, "o": 7.76, "p": 7.83, "q": 7.83, "r": 4.81, "s": 5.6, "t": 4.7, "u": 7.59, "v": 6.6, "w": 9.83, "x": 6.51, "y": 6.61, "z": 6.04, "{": 4.32, "|": 3.62, "}": 4.32, "~": 9.03, "Ä": 8.73, "Ö": 9.83, "Ü": 9.14, "ä": 6.79, "ö": 7.76, "ü": 7.59, "ß": 7.56, "é": 6.91, "è": 6.91, "á": 6.79, "à": 6.79, "ç": 6.11, "„": 5.58, "“": 5.58, "”": 5.58, "‘": 3.33, "’": 3.33, "…": 10.58, "–": 6.5, "·": 3.14}
+
+/** Width of a text in Segoe UI medium at `size` px, rounded up. */
+function mediumWidth(text: string, size: number): number {
+  return Math.ceil(([...text].reduce((sum, ch) => sum + (MEDIUM_13[ch] ?? 7.2), 0) * size) / 13)
+}
+
+/** Icon and word in one color without a surface, 17 px high like a footnote line: the status in the preview head. */
+export function labelSvg(icon: string, text: string, color: string, alt: string): Drawn {
+  const width = 22 + mediumWidth(text, 13)
+  const source =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="17" viewBox="0 0 ${width} 17">` +
+    `<title>${escape(alt)}</title>${placed(icon, 0, 0.5, 16)}` +
+    `<text x="22" y="9" dominant-baseline="central" fill="${color}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="13" font-weight="500">${escape(text)}</text></svg>`
+  return { source, width, alt }
+}
+
 /** Height of a property chip in the ticket preview. */
 export const CHIP_HEIGHT = 20
 
@@ -99,15 +117,18 @@ function placed(icon: string, x: number, y: number, size: number): string {
  * Property chip as in Linear: a quiet surface, the icon keeps its own color, the text stays readable.
  * Without an icon the text starts at the edge.
  */
-export function chipSvg(icon: string, text: string, alt: string): Drawn {
-  const textWidth = Math.ceil([...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0) * 0.97)
+export function chipSvg(icon: string, text: string, alt: string, tone: 'neutral' | 'warning' | 'error' = 'neutral'): Drawn {
+  // A warning keeps the shape of every chip and only takes the color of its tone: surface, edge and text.
+  const ink = { neutral: '#8b949e', warning: '#e2b203', error: '#f85149' }[tone]
+  const words = tone === 'neutral' ? '#e6edf3' : ink
+  const textWidth = mediumWidth(text, 12)
   const start = icon === '' ? 8 : 24
   const width = start + textWidth + 9
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${CHIP_HEIGHT}" viewBox="0 0 ${width} ${CHIP_HEIGHT}">` +
-    `<title>${escape(alt)}</title><rect x="0.5" y="0.5" width="${width - 1}" height="${CHIP_HEIGHT - 1}" rx="6" fill="#8b949e" fill-opacity="0.14" stroke="#8b949e" stroke-opacity="0.22"/>` +
+    `<title>${escape(alt)}</title><rect x="0.5" y="0.5" width="${width - 1}" height="${CHIP_HEIGHT - 1}" rx="6" fill="${ink}" fill-opacity="0.14" stroke="${ink}" stroke-opacity="${tone === 'neutral' ? 0.22 : 0.4}"/>` +
     (icon === '' ? '' : placed(icon, 5, 3, 14)) +
-    `<text x="${start}" y="10.5" dominant-baseline="central" fill="#e6edf3" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
+    `<text x="${start}" y="10.5" dominant-baseline="central" fill="${words}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
   return { source, width, alt }
 }
 

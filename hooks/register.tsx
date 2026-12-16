@@ -109,9 +109,8 @@ const REACH = { paddingY: 1, marginY: -1 }
 type Shown = { one: Drawn; card: RenderChildren }
 const CARD_WIDTH = 288
 const DIVIDER = `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD_WIDTH}" height="25"><path d="M0 12.5H${CARD_WIDTH}" stroke="#8b949e" stroke-opacity="0.28"/></svg>`
-/** Warning triangle of the preview, amber or red. */
-const alertIcon = (tone: 'warning' | 'error'): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 2.2 14.2 13H1.8Z" stroke="${tone === 'error' ? '#f85149' : '#e2b203'}" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.6v2.9" stroke="${tone === 'error' ? '#f85149' : '#e2b203'}" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.2" r=".9" fill="${tone === 'error' ? '#f85149' : '#e2b203'}"/></svg>`
+/** The words in the <title> of an icon, for its alt text. */
+const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
 /** Gaps in app columns (7.5 px). */
 const GAP_4PX = 4 / 7.5
 const GAP_6PX = 6 / 7.5
@@ -990,24 +989,13 @@ export const register: Register = (on, options) => {
           <Box flexDirection="column" rowGap={0.4}>
             <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
               <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
-                {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt="" width={16} height={16} />}
+                {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
+                {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt={titleOf(p.head.priority)} width={16} height={16} />}
                 <Text size="footnote" weight="medium">{p.head.id}</Text>
-                <Svg source={themed(p.head.statusIcon)} alt="" width={16} height={16} />
-                <Text size="footnote" dimColor>{p.head.status}</Text>
               </Box>
-              <Text size="caption" dimColor>{p.hint}</Text>
+              <Svg source={themed(p.head.status.source)} alt={p.head.status.alt} width={p.head.status.width} height={17} />
             </Box>
             <Text size="heading" weight="semibold">{p.title}</Text>
-            {p.alerts.length === 0 ? null : (
-              <Box flexDirection="column" rowGap={0.4}>
-                {p.alerts.map((alert, index) => (
-                  <Box key={`alert-${index}`} flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
-                    <Svg source={themed(alertIcon(alert.tone))} alt="" width={16} height={16} />
-                    <Text size="footnote" weight="medium" color={alert.tone === 'error' ? 'error' : 'warning'}>{alert.text}</Text>
-                  </Box>
-                ))}
-              </Box>
-            )}
           </Box>
           <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_4PX} rowGap={0.4}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
@@ -1102,7 +1090,7 @@ export const register: Register = (on, options) => {
           : withCard('ticket-icon', draw(small(TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), t().card.ticket), 'ticket-icon', 16), cardBody(noTicketCard(current.ticket))),
         id === null || current.ticket === null
           ? null
-          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, latest, 'browser', Date.now())) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
+          : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(ticketCard(current.ticket, null, url !== undefined))),
         // The icon always keeps its size; the steps only appear next to it when there are any.
         issue === null ? null : withCard('status-icon', draw(small(statusIcon(issue), `${t().card.status}: ${issue.status}`), 'status-icon', 16), cardBody(statusCard(issue))),
         status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan))),
@@ -1133,7 +1121,7 @@ export const register: Register = (on, options) => {
                   </Box>
                 </Box>
               </Box>,
-              issue !== null ? previewBody(ticketPreview(issue, latest, 'panel', Date.now())) : cardBody(titleCard(current.ticket, null)),
+              issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(titleCard(current.ticket, null)),
             )}
             <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
           </Box>

@@ -3,10 +3,10 @@
 // Pure functions without $.
 
 import type { Badge, Deploy, Issue, IssueRow, Latest, PlanItem, PrState, PullRequest } from '../types'
-import { avatarSvg, badgeIcon, cardIcon, chipSvg, ciIcon, flowIcon, progressGlyph } from './badges'
+import { avatarSvg, badgeIcon, cardIcon, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
 import type { Drawn } from './badges'
 import type { Flow, FlowMark } from './flow'
-import { cardGlyph, priorityIcon, statusIcon, svg16 } from './icons'
+import { cardGlyph, priorityIcon, statusColor, statusIcon, svg16 } from './icons'
 import { t } from './i18n'
 import { cutWords, plainText, shortDate } from './linear'
 import { prIcon } from './pr-icons'
@@ -54,14 +54,10 @@ export function ticketCard(id: string, title: string | null, isLink: boolean): C
 
 /** A ticket preview in the compact style of Linear, drawn by register.tsx. */
 export type Preview = {
-  /** Head as in the band: priority icon, number, status icon and status written out. */
-  head: { priority: string; id: string; statusIcon: string; status: string }
-  /** What a click does, small and right-aligned in the head. */
-  hint: string
+  /** Head as in the band: priority icon with tooltip and number on the left, the status in its color on the right. */
+  head: { priority: string; id: string; status: Drawn }
   title: string
-  /** What stops or rushes the work, only when it applies. */
-  alerts: readonly { text: string; tone: 'warning' | 'error' }[]
-  /** Assignee, then due date, release or cycle and sub-issues when there are any. */
+  /** Warnings first (blocked, SLA), then assignee, due date, release or cycle and sub-issues when there are any. */
   chips: readonly Drawn[]
   description: string
   comment: { avatar: string; author: string; when: string; text: string } | null
@@ -77,6 +73,9 @@ const line16 = (body: string): string => svg16(`<g transform="translate(2 2)" st
 const UNASSIGNED = svg16('<circle cx="8" cy="8" r="6.2" stroke="#8b949e" stroke-width="1.4" stroke-dasharray="2.2 1.8"/>', '')
 const CALENDAR = line16('<rect x="1" y="2" width="10" height="9" rx="1.6"/><path d="M1 5h10M4 .8v2.4M8 .8v2.4"/>')
 const RELEASE = line16('<path d="M1.2 1.2h4.6l5 5-4.6 4.6-5-5ZM3.7 3.7v.1"/>')
+const BLOCKED = svg16('<circle cx="8" cy="8" r="6" stroke="#e2b203" stroke-width="1.5"/><path d="M3.9 12.1 12.1 3.9" stroke="#e2b203" stroke-width="1.5"/>', '')
+/** Clock with a mark: the SLA, in the color of its warning. */
+const sla = (color: string): string => svg16(`<circle cx="8" cy="8" r="6" stroke="${color}" stroke-width="1.5"/><path d="M8 4.6V8l2.2 1.4" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>`, '')
 const CYCLE = line16('<path d="M10.4 4.2A4.8 4.8 0 1 0 10.8 7"/><path d="M10.8 1.6v2.8H8"/>')
 
 /** Sub-issues as in Linear: a ring that fills up, a full one with a check mark. */
@@ -106,60 +105,71 @@ function shortDay(day: string): string {
 
 const isOpen = (issue: IssueRow): boolean => !['completed', 'canceled', 'duplicate'].includes(issue.statusType)
 
-/** Blocked, overdue, due today, SLA breached or at risk. Nothing for closed tickets. */
-export function alertsOf(issue: Issue, latest: Latest | null, now: number): Preview['alerts'] {
+/** Warning chips of an open ticket: blocked, SLA. Due dates color their own chip. Nothing for closed tickets. */
+export function warningChips(issue: Issue, latest: Latest | null, now: number): Drawn[] {
   if (!isOpen(issue)) {
     return []
   }
   const say = t().card
-  const alerts: { text: string; tone: 'warning' | 'error' }[] = []
+  const chips: Drawn[] = []
   // Only blockers known to be open count; until they are read, nothing is claimed.
   const blockers = latest?.of === issue.id ? latest.openBlockers : []
   if (blockers.length > 0) {
-    alerts.push({ text: say.blockedBy(blockers[0]!, blockers.length - 1), tone: 'warning' })
+    chips.push(chipSvg(BLOCKED, say.blockedChip(blockers[0]!, blockers.length - 1), say.blockedBy(blockers[0]!, blockers.length - 1), 'warning'))
   }
   const breach = issue.slaBreachesAt === null ? NaN : Date.parse(issue.slaBreachesAt)
   const risk = issue.slaHighRiskAt === null ? NaN : Date.parse(issue.slaHighRiskAt)
   if (breach <= now) {
-    alerts.push({ text: say.slaBreached, tone: 'error' })
+    chips.push(chipSvg(sla('#f85149'), say.slaBreached, say.slaBreached, 'error'))
   } else if (risk <= now) {
-    alerts.push({ text: say.slaEnds(shortDate(issue.slaBreachesAt ?? '')), tone: 'warning' })
+    const when = shortDate(issue.slaBreachesAt ?? '')
+    chips.push(chipSvg(sla('#e2b203'), say.slaChip(when), say.slaEnds(when), 'warning'))
   }
-  if (issue.dueDate !== null) {
-    const today = dayOf(now)
-    if (issue.dueDate < today) {
-      const days = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${issue.dueDate}T12:00:00`)) / 86_400_000)
-      alerts.push({ text: say.overdue(days), tone: 'error' })
-    } else if (issue.dueDate === today) {
-      alerts.push({ text: say.dueToday, tone: 'warning' })
-    }
+  return chips
+}
+
+/** Due date chip: neutral when later, yellow today, red when overdue; none for closed tickets past their date. */
+function dueChip(issue: Issue, now: number): Drawn | null {
+  if (issue.dueDate === null) {
+    return null
   }
-  return alerts
+  const say = t().card
+  const today = dayOf(now)
+  if (issue.dueDate > today) {
+    return chipSvg(CALENDAR, shortDay(issue.dueDate), say.due(shortDay(issue.dueDate)))
+  }
+  if (!isOpen(issue)) {
+    return null
+  }
+  if (issue.dueDate === today) {
+    return chipSvg(CALENDAR, say.dueToday, say.dueToday, 'warning')
+  }
+  const days = Math.round((Date.parse(`${today}T12:00:00`) - Date.parse(`${issue.dueDate}T12:00:00`)) / 86_400_000)
+  return chipSvg(CALENDAR, say.overdueChip(days), say.overdue(days), 'error')
 }
 
 /**
  * What is it, where does it stand, what stops it, what is it about, what happened last.
  * Empty parts drop out instead of showing a placeholder.
  */
-export function ticketPreview(issue: Issue, latest: Latest | null, opens: 'panel' | 'browser', now: number): Preview {
+export function ticketPreview(issue: Issue, latest: Latest | null, now: number): Preview {
   const say = t().card
   const own = latest !== null && latest.of === issue.id ? latest : null
   const children = own?.children ?? null
-  const isDueLater = issue.dueDate !== null && issue.dueDate > dayOf(now)
   const cycle = own?.cycle ?? null
+  const due = dueChip(issue, now)
   const chips = [
+    ...warningChips(issue, own, now),
     issue.assignee === null ? chipSvg(UNASSIGNED, say.unassigned, say.unassigned) : chipSvg(avatarSvg(issue.assignee), issue.assignee, issue.assignee),
-    ...(isDueLater ? [chipSvg(CALENDAR, shortDay(issue.dueDate!), say.due(shortDay(issue.dueDate!)))] : []),
+    ...(due === null ? [] : [due]),
     ...(issue.release !== null ? [chipSvg(RELEASE, issue.release, say.release(issue.release))] : cycle !== null ? [chipSvg(CYCLE, cycle, cycle)] : []),
     ...(children === null || children.total === 0 ? [] : [chipSvg(subIssueIcon(children.done, children.total), `${children.done}/${children.total}`, say.subIssues(children.done, children.total))]),
   ]
   const comment = own?.comment ?? null
   const words = comment === null ? '' : cutWords(plainText(comment.body), PREVIEW.comment)
   return {
-    head: { priority: priorityIcon(issue.priority), id: issue.id, statusIcon: statusIcon(issue), status: issue.status },
-    hint: opens === 'panel' ? say.clickPanel : say.clickBrowser,
+    head: { priority: priorityIcon(issue.priority), id: issue.id, status: labelSvg(statusIcon(issue), issue.status, statusColor(issue), `${say.status}: ${issue.status}`) },
     title: cutWords(issue.title, PREVIEW.title),
-    alerts: alertsOf(issue, own, now),
     chips,
     description: cutWords(plainText(issue.description), PREVIEW.description),
     comment: comment === null || words === '' ? null : { avatar: avatarSvg(comment.author), author: comment.author, when: shortDate(comment.at), text: words },

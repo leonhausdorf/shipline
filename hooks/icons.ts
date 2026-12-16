@@ -21,6 +21,18 @@ const ring = (color: string, dash = ''): string =>
 const CHECK = '<path d="m5.3 8.2 1.9 1.9 3.6-3.9" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
 const CROSS = '<path d="m6 6 4 4m0-4-4 4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'
 
+/** Color of a status for text next to its icon: the icon's own color, bright enough for text on the dark card. */
+export function statusColor(row: IssueRow): string {
+  switch (row.statusType) {
+    case 'started':
+      return /review/i.test(row.status) ? '#3fb950' : '#e2b203'
+    case 'completed':
+      return '#8b93f8'
+    default:
+      return GREY
+  }
+}
+
 /** Backlog dashed, todo empty, in progress half full, review three quarters, done a check mark, canceled a cross. */
 export function statusIcon(row: IssueRow): string {
   const title = `${t().card.status}: ${row.status}`

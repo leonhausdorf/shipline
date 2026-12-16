@@ -28,3 +28,10 @@ figure { margin: 0; }
 figcaption { font-size: 12px; line-height: 16px; color: #888; margin-bottom: 6px; max-width: 316px; }
 #focus { display: flex; flex-wrap: wrap; gap: 20px 24px; align-items: flex-start; padding: 8px 0; }
 #focus:empty { display: none; }
+.guide { position: absolute; pointer-events: none; }
+.guide.edge { height: 0; border-top: 1px solid #ff2d9599; }
+.guide.middle { height: 0; border-top: 1px dashed #ff3b30cc; }
+.guide.chip { outline: 1px solid #00d5ffaa; outline-offset: 0; }
+.guide.gap { width: 14px; border-left: 1px solid #ff2d95; font: 600 9px/10px "Segoe UI", sans-serif; color: #ff2d95; padding-left: 2px; display: flex; align-items: center; }
+/* The preview has no icon column: only the edges and the 4 px lines. */
+.card:has(> [data-k="preview"]) .cg { background: linear-gradient(#ff3b30, #ff3b30) 0 0 / 1px 100% no-repeat, linear-gradient(#ff3b30, #ff3b30) 100% 0 / 1px 100% no-repeat, repeating-linear-gradient(#00d5ff40 0 1px, transparent 1px 4px); }

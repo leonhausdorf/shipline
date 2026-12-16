@@ -145,37 +145,133 @@ function measureCard(card, where, out) {
   }
 }
 
+/** Brightness of a computed CSS color on the dark card, 0 to 1, alpha included. */
+function brightness(color) {
+  const [r, g, b, a = 1] = color.match(/[\d.]+/g).map(Number)
+  return ((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255) * a
+}
+
 function measurePreview(body, fault) {
-  for (const text of body.querySelectorAll('.t')) {
+  const b = box(body)
+  const texts = [...body.querySelectorAll('.t')].filter(t => box(t).height > 0)
+  const size = el => parseFloat(getComputedStyle(el).fontSize)
+  const weight = el => Number(getComputedStyle(el).fontWeight)
+
+  // Line heights by type size.
+  for (const text of texts) {
     const target = getComputedStyle(text).display === 'inline' ? text.parentElement : text
     const line = parseFloat(getComputedStyle(text).lineHeight)
     const h = box(target).height
-    if (h > 0 && Math.abs(h / line - Math.round(h / line)) > 0.03) fault(`Zeilenhöhe ${line} px`, `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
+    if (Math.abs(h / line - Math.round(h / line)) > 0.03) fault(`Zeilenhöhe ${line} px`, `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
   }
-  for (const column of [body, ...body.querySelectorAll('.x')]) {
-    const style = getComputedStyle(column)
-    if (style.flexDirection !== 'column') continue
-    const items = [...column.children].filter(el => box(el).height > 0)
-    for (let i = 1; i < items.length; i++) {
-      const gap = box(items[i]).top - box(items[i - 1]).bottom
-      if (!PREVIEW_RULE.gaps.some(g => near(gap, g))) fault('Abstand 4, 8 oder 12 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+
+  // Spacing, exact: groups 12 px apart, 4 px inside every group, everything flush left and right.
+  const groups = [...body.children].filter(el => box(el).height > 0)
+  for (let i = 1; i < groups.length; i++) {
+    const gap = box(groups[i]).top - box(groups[i - 1]).bottom
+    if (!near(gap, 12)) fault('12 px zwischen den Gruppen', `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
+  }
+  for (const group of groups) {
+    if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
+    for (const column of [group, ...group.querySelectorAll('.x')]) {
+      if (getComputedStyle(column).flexDirection !== 'column') continue
+      const items = [...column.children].filter(el => box(el).height > 0)
+      for (let i = 1; i < items.length; i++) {
+        const gap = box(items[i]).top - box(items[i - 1]).bottom
+        if (!near(gap, 4)) fault('4 px innerhalb einer Gruppe', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
+      }
     }
   }
+  // Head: priority, number on the left from the edge, status on the right to the edge; 6 px from icon to word.
+  const head = groups[0]?.firstElementChild
+  if (head) {
+    const parts = [...head.children]
+    if (!near(box(parts[0]).left, b.left)) fault('Kopf beginnt links bündig', `${(box(parts[0]).left - b.left).toFixed(1)} px`)
+    if (!near(box(parts[parts.length - 1]).right, b.right)) fault('Status endet rechts bündig', `${(b.right - box(parts[parts.length - 1]).right).toFixed(1)} px`)
+    const left = [...parts[0].children]
+    for (let i = 1; i < left.length; i++) {
+      const gap = box(left[i]).left - box(left[i - 1]).right
+      if (!near(gap, 6)) fault('6 px zwischen Icon und Wort', `${gap.toFixed(1)} px`)
+    }
+  }
+  // Every row that centers its items: the middles agree to 1 px (icons next to text, avatar next to name).
+  for (const row of body.querySelectorAll('.x')) {
+    const style = getComputedStyle(row)
+    if (style.flexDirection !== 'row' || style.alignItems !== 'center') continue
+    const middles = [...row.children].filter(el => box(el).height > 0).map(el => box(el).top + box(el).height / 2)
+    if (middles.length > 1 && Math.max(...middles) - Math.min(...middles) > 1.05) fault('Elemente einer Zeile mittig', `${(Math.max(...middles) - Math.min(...middles)).toFixed(1)} px Versatz in „${row.textContent.trim().slice(0, 30)}“`)
+  }
+
+  // Chips 20 px, icons and avatars 16 px, the status label 17 px; chips 4 px apart, rows flush left and 4 px apart.
   for (const svg of body.querySelectorAll('.svg')) {
     const r = box(svg)
-    const label = svg.querySelector('title')?.textContent ?? ''
-    if (r.width === 288 || r.height <= 1) continue
-    if (r.height !== PREVIEW_RULE.chip && r.height !== PREVIEW_RULE.avatar) fault('Chips 20 px, Avatare 16 px hoch', `${label}: ${r.height} px`)
+    if (r.height <= 1) continue
+    if (![PREVIEW_RULE.chip, PREVIEW_RULE.avatar, 17].includes(r.height)) fault('Chips 20, Icons 16, Status 17 px hoch', `${svg.querySelector('title')?.textContent ?? ''}: ${r.height} px`)
   }
-  // Chips may wrap like in Linear, but every row starts flush left and rows are 4 px apart.
   const chips = [...body.querySelectorAll('.svg')].filter(s => box(s).height === PREVIEW_RULE.chip)
-  const rows = [...new Set(chips.map(s => Math.round(box(s).top)))].sort((a, b) => a - b)
+  const rows = [...new Set(chips.map(s => Math.round(box(s).top)))].sort((x, y) => x - y)
   for (const top of rows) {
-    const first = chips.find(s => Math.round(box(s).top) === top)
-    if (!near(box(first).left, box(body).left)) fault('Chipreihe beginnt links bündig', `${(box(first).left - box(body).left).toFixed(1)} px`)
+    const line = chips.filter(s => Math.round(box(s).top) === top)
+    if (!near(box(line[0]).left, b.left)) fault('Chipreihe beginnt links bündig', `${(box(line[0]).left - b.left).toFixed(1)} px`)
+    for (let i = 1; i < line.length; i++) {
+      const gap = box(line[i]).left - box(line[i - 1]).right
+      if (!near(gap, 4)) fault('4 px zwischen Chips', `${gap.toFixed(1)} px`)
+    }
+    if (box(line[line.length - 1]).right > b.right + 0.6) fault('Chips bleiben in der Karte', `${(box(line[line.length - 1]).right - b.right).toFixed(1)} px zu breit`)
   }
   for (let i = 1; i < rows.length; i++) {
     if (Math.abs(rows[i] - rows[i - 1] - PREVIEW_RULE.chip - 4) > 0.6) fault('4 px zwischen Chipreihen', `${rows[i] - rows[i - 1] - PREVIEW_RULE.chip} px`)
+  }
+
+  // Hierarchy: the title is the one largest and boldest text; everything else is smaller and, except names, quieter.
+  const title = texts.find(t => size(t) === Math.max(...texts.map(size)))
+  if (title) {
+    if (texts.filter(t => size(t) === size(title)).length > 1) fault('Nur der Titel in der größten Schrift', texts.filter(t => size(t) === size(title)).map(t => t.textContent.trim().slice(0, 20)).join(', '))
+    if (weight(title) < 600) fault('Titel halbfett', `${weight(title)}`)
+    if (title.closest('.x') !== groups[0] && !groups[0]?.contains(title)) fault('Titel in der ersten Gruppe', title.textContent.trim().slice(0, 30))
+    for (const text of texts) {
+      if (text === title) continue
+      if (size(text) >= size(title)) fault('Text kleiner als der Titel', `${text.textContent.trim().slice(0, 30)}: ${size(text)} px`)
+      const loud = weight(text) >= 600
+      if (!loud && brightness(getComputedStyle(text).color) >= brightness(getComputedStyle(title).color) - 0.01 && weight(text) < 500) fault('Fließtext ruhiger als der Titel', text.textContent.trim().slice(0, 30))
+    }
+  }
+  // Order of the groups: head and title, chips, description, comment.
+  const order = groups.map(g => (g.querySelector('.svg') && box(g.querySelector('.svg')).height === PREVIEW_RULE.chip && !g.querySelector('.t') ? 'chips' : g === groups[0] ? 'head' : g.querySelector('.svg') ? 'comment' : 'text'))
+  const expected = ['head', 'chips', 'text', 'comment'].filter(k => order.includes(k))
+  if (order.join() !== expected.join()) fault('Reihenfolge Kopf, Chips, Beschreibung, Kommentar', order.join(', '))
+}
+
+/** Guide lines over a preview for the eye: group edges with the gap, the middle of every centered row, chip outlines. */
+function guides(card) {
+  const body = card.firstElementChild
+  if (body?.dataset.k !== 'preview') return
+  const c = box(card)
+  const add = (cls, css, text = '') => {
+    const el = document.createElement('div')
+    el.className = `guide ${cls}`
+    Object.assign(el.style, css)
+    el.textContent = text
+    card.appendChild(el)
+  }
+  const b = box(body)
+  const groups = [...body.children].filter(el => box(el).height > 0)
+  groups.forEach((g, i) => {
+    const r = box(g)
+    add('edge', { top: `${r.top - c.top}px`, left: `${b.left - c.left}px`, width: `${b.width}px` })
+    add('edge', { top: `${r.bottom - c.top}px`, left: `${b.left - c.left}px`, width: `${b.width}px` })
+    if (i > 0) add('gap', { top: `${box(groups[i - 1]).bottom - c.top}px`, left: `${b.right - c.left + 3}px`, height: `${r.top - box(groups[i - 1]).bottom}px` }, `${Math.round(r.top - box(groups[i - 1]).bottom)}`)
+  })
+  for (const row of body.querySelectorAll('.x')) {
+    const style = getComputedStyle(row)
+    if (style.flexDirection !== 'row' || style.alignItems !== 'center') continue
+    const r = box(row)
+    add('middle', { top: `${r.top + r.height / 2 - c.top}px`, left: `${r.left - c.left}px`, width: `${r.width}px` })
+  }
+  for (const svg of body.querySelectorAll('.svg')) {
+    const r = box(svg)
+    if (r.height !== PREVIEW_RULE.chip) continue
+    add('chip', { top: `${r.top - c.top}px`, left: `${r.left - c.left}px`, width: `${r.width}px`, height: `${r.height}px` })
   }
 }
 
@@ -218,6 +314,7 @@ window.check = () => {
     .filter(c => !seen.has(c.key) && seen.add(c.key))
     .map(c => `<figure><figcaption>${esc(c.label)}</figcaption><div class="card open static">${c.html}<div class="cg"></div></div></figure>`)
     .join('')
+  document.querySelectorAll('#cards .card').forEach(guides)
   return out
 }
 
@@ -228,6 +325,7 @@ window.focus = (anchors, grid) => {
   const host = document.getElementById('focus')
   host.innerHTML = picked.map(f => f.outerHTML).join('')
   if (!grid) host.querySelectorAll('.cg').forEach(g => g.remove())
+  else host.querySelectorAll('.card').forEach(guides)
   return picked.length
 }
 
