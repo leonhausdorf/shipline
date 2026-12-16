@@ -1,0 +1,77 @@
+{
+  "name": "shipline",
+  "version": "1.0.0",
+  "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work",
+  "author": {
+    "name": "Leon Hausdorf",
+    "url": "https://github.com/leonhausdorf"
+  },
+  "homepage": "https://github.com/leonhausdorf/shipline",
+  "repository": "https://github.com/leonhausdorf/shipline",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "linear",
+    "github",
+    "pull-request",
+    "ci",
+    "deployment",
+    "status",
+    "german",
+    "english"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "language": {
+      "type": "string",
+      "title": "Language / Sprache",
+      "description": "auto follows Claude Code's own language setting: German for German, English for everything else.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "en",
+        "de"
+      ]
+    },
+    "tickets": {
+      "type": "string",
+      "title": "Ticket step",
+      "description": "auto asks for a ticket only when Linear, YouTrack or Jira is connected or you named ticket prefixes. on always asks, off never does.",
+      "default": "auto",
+      "options": [
+        "auto",
+        "on",
+        "off"
+      ]
+    },
+    "linear_teams": {
+      "type": "string",
+      "title": "Linear team keys",
+      "description": "For example: ABC, WEB. Leave empty to read them from your Linear connection.",
+      "default": ""
+    },
+    "ticket_prefixes": {
+      "type": "string",
+      "title": "Other ticket prefixes",
+      "description": "Project keys from YouTrack, Jira or others, for example: SHOP, OPS. Only known prefixes count as tickets, so GPT-5 or UTF-8 do not.",
+      "default": ""
+    },
+    "ticket_url": {
+      "type": "string",
+      "title": "Link for other tickets",
+      "description": "Where those tickets open, with {id} for the number, for example: https://example.atlassian.net/browse/{id}",
+      "default": ""
+    },
+    "notes_tools": {
+      "type": "string",
+      "title": "Tools that save session notes",
+      "description": "Adds a notes step that is done once one of these tools ran, for example: mcp__basic-memory__write_note. * matches anything. Leave empty for no notes step.",
+      "default": ""
+    },
+    "deployments": {
+      "type": "boolean",
+      "title": "Show deployments",
+      "description": "Reads GitHub Actions and GitHub Deployments through gh, and Laravel Cloud through cloud in Laravel projects.",
+      "default": true
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# Turns a tag such as shipline--v1.0.0 into a GitHub release with the notes from CHANGELOG.md.
+name: Release
+
+on:
+  push:
+    tags: ['shipline--v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#shipline--v}"
+          test "$version" = "$(jq -r .version .claude-plugin/plugin.json)"
+          awk -v v="## $version" '$0 == v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release create "$TAG" --title "shipline $version" --notes-file notes.md --verify-tag

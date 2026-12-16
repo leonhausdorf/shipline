@@ -1,0 +1,106 @@
+# shipline
+
+**English** · [Deutsch](README.de.md)
+
+A band above the Claude Code prompt that shows where your work stands and what is left to ship it: ticket, pull request, CI, deployment and the next step.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/states-en-dark.png">
+  <img alt="The band in six situations: tests running, a failed test, agents and findings, an open pull request with running CI, everything merged, and without a ticket system" src="docs/states-en-light.png">
+</picture>
+
+## What it does
+
+- **Follows along by itself.** It watches Claude's tool calls and knows whether the last change has been checked, committed and pushed. Change something after the tests, and the check is open again.
+- **Suggests the next step.** Click it, and a ready-made request lands in your prompt. Nothing is sent until you press Enter.
+- **Shows the pull request** with its state and CI, including conflicts and requested changes.
+- **Shows deployments** from GitHub Actions, GitHub Deployments and Laravel Cloud.
+- **Knows your ticket.** With Linear connected you see title, status and priority, and `/ticket` opens a panel where you can search, comment and change the status.
+- **Explains every icon.** Hover over anything in the desktop app to see what it means.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/next-step-en-dark.png">
+  <img alt="Hovering over the next step explains that a test run failed and which request a click puts into the prompt" src="docs/next-step-en-light.png">
+</picture>
+
+It works without any setup. Without a ticket system, the ticket step simply is not there.
+
+## Install
+
+In a Claude Code terminal session:
+
+```
+/plugin install shipline --marketplace leonhausdorf/shipline
+```
+
+From a shell:
+
+```
+claude plugin install shipline --marketplace leonhausdorf/shipline
+```
+
+In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `leonhausdorf/shipline`, then **Add plugin**.
+
+Built and tested with Claude Code 2.1.345 on Windows. The desktop app gets icons and hover cards, the terminal gets a text version of the same band.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/shipline` | Shows or hides the band and prints its state |
+| `/shipline icons` | Opens the legend for all icons |
+| `/ticket` | Opens the ticket panel, `/ticket ABC-12` goes straight to that ticket |
+
+## Settings
+
+Everything is optional.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `language` | `auto` | `auto` follows Claude Code's own language setting: German for German, English for everything else. `en` and `de` set it. |
+| `tickets` | `auto` | `auto` asks for a ticket only when Linear, YouTrack or Jira is connected or you named ticket prefixes. `on` always asks, `off` never does. |
+| `linear_teams` | empty | Linear team keys such as `ABC, WEB`. Empty reads them from your Linear connection. |
+| `ticket_prefixes` | empty | Project keys from YouTrack, Jira or others, such as `SHOP, OPS`. Only known prefixes count as tickets, so `GPT-5` or `UTF-8` do not. |
+| `ticket_url` | empty | Where those tickets open, such as `https://example.atlassian.net/browse/{id}`. |
+| `notes_tools` | empty | Tools that save session notes, such as `mcp__basic-memory__write_note`. Adds a notes step. `*` matches anything. |
+| `deployments` | on | Shows deployments. |
+
+## What it runs and reads
+
+shipline has no server and collects nothing. On your machine it runs these commands, all of them read-only:
+
+- `git rev-parse` for the branch
+- `gh pr view`, `gh run list` and a `gh api graphql` query for pull request, CI and deployments, if you have the [GitHub CLI](https://cli.github.com)
+- `cloud deployment:list` in Laravel projects, if you have the Laravel Cloud CLI
+
+It reads Linear through the connection you already have in Claude Code. It writes to Linear only when you change a status or priority or send a comment in the ticket panel. Team keys and the workspace address are remembered on your machine.
+
+Claude also gets one small tool, `band`, to show up to two badges such as "3 agents". They disappear with your next message.
+
+## Development
+
+```
+claude --plugin-dir .
+claude plugin validate .
+claude plugin test .
+```
+
+All texts live in [`hooks/locales`](hooks/locales). To add a language, copy `en.ts`, translate it and register it in [`hooks/i18n.ts`](hooks/i18n.ts). The type checker reports missing texts.
+
+### Releasing
+
+1. Raise `version` in `.claude-plugin/plugin.json` and describe the change in [`CHANGELOG.md`](CHANGELOG.md).
+2. Commit and push to `main`.
+3. Run `claude plugin tag --push`. The tag starts the checks, and GitHub publishes the release with the notes from the changelog.
+
+## Help and contributions
+
+Questions, bugs and ideas are welcome as [issues](https://github.com/leonhausdorf/shipline/issues). shipline is free and maintained by Leon Hausdorf.
+
+## License
+
+shipline is free. You may use it, at home and at work, and change it for yourself. You may not publish, sell or pass on shipline or your own version of it. The exception is a fork on GitHub to propose a change here. The binding text is in the [license](LICENSE), based on the PolyForm Internal Use License 1.0.0.
+
+The source is open to read, but this is not an open source license. Some icons come from Tabler Icons and Octicons and stay under [their own license](THIRD_PARTY_NOTICES.md).
+
+shipline is an independent project and not affiliated with Anthropic, Linear or GitHub.

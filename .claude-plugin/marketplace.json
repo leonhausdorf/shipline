@@ -1,0 +1,12 @@
+{
+  "name": "leonhausdorf",
+  "description": "Claude Code plugins by Leon Hausdorf",
+  "owner": { "name": "Leon Hausdorf" },
+  "plugins": [
+    {
+      "name": "shipline",
+      "source": "./",
+      "description": "A band above the prompt that shows ticket, pull request, CI, deployment and the next step to ship your work"
+    }
+  ]
+}

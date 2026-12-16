@@ -1,0 +1,337 @@
+// Pure classification of tool calls for shipline, without access to $.
+
+import type { Mark, PrChecks, PrState, Progress, PullRequest } from '../types'
+
+export const EMPTY: Progress = {
+  ticket: null,
+  tickets: [],
+  branch: null,
+  head: null,
+  isRepo: null,
+  seq: 0,
+  lastEdit: 0,
+  edits: 0,
+  check: null,
+  commit: null,
+  push: null,
+  note: null,
+  notes: {},
+  journal: null,
+  pr: null,
+}
+
+/** A saved state from an older version gets the new fields. */
+export function normalize(stored: Partial<Progress> | null | undefined): Progress {
+  const merged: Progress = { ...EMPTY, ...(stored ?? {}) }
+  if (merged.tickets.length === 0 && merged.ticket !== null) {
+    merged.tickets = [merged.ticket]
+  }
+  return merged
+}
+
+export type Kind = 'edit' | 'check' | 'commit' | 'push' | 'note' | 'journal'
+
+// ---------- What differs per person ----------
+
+/** Team keys from Linear and the keys of other ticket systems. Only these count as tickets, otherwise "GPT-5" and "UTF-8" would be tickets. */
+export const LINEAR_TEAMS = new Set<string>()
+const OTHER_PREFIXES = new Set<string>()
+/** Servers with unrecognizable names, such as claude.ai connectors: detected by their tools. */
+export const LINEAR_SERVERS = new Set<string>()
+const YOUTRACK_SERVERS = new Set<string>()
+let journalTools: RegExp[] = []
+/** Custom keys also count in lowercase and without a hyphen ("shopweb43"). */
+let loose: RegExp | null = null
+let otherUrl = ''
+let workspace = ''
+
+/** A list from a settings text field, separated by commas or spaces. */
+export const listOf = (value: unknown): string[] => (typeof value === 'string' ? value.split(/[\s,;]+/).filter(one => one !== '') : [])
+const prefixesOf = (value: unknown): string[] => listOf(value).map(one => one.toUpperCase()).filter(one => /^[A-Z][A-Z0-9]{1,9}$/.test(one))
+
+/** Apply the plugin settings. */
+export function configure(options: Readonly<Record<string, unknown>>): { hasTeams: boolean; hasTickets: boolean; hasJournal: boolean } {
+  LINEAR_TEAMS.clear()
+  OTHER_PREFIXES.clear()
+  prefixesOf(options.linear_teams).forEach(key => LINEAR_TEAMS.add(key))
+  prefixesOf(options.ticket_prefixes).forEach(key => OTHER_PREFIXES.add(key))
+  loose = OTHER_PREFIXES.size === 0 ? null : new RegExp(String.raw`(?<![\p{L}\d])(${[...OTHER_PREFIXES].join('|')})[- ]?(\d{1,5})(?![\p{L}\d])`, 'iu')
+  otherUrl = typeof options.ticket_url === 'string' && /^https:\/\/\S*\{id\}\S*$/.test(options.ticket_url.trim()) ? options.ticket_url.trim() : ''
+  journalTools = listOf(options.notes_tools).map(name => new RegExp(`^${name.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`))
+  return { hasTeams: LINEAR_TEAMS.size > 0, hasTickets: LINEAR_TEAMS.size + OTHER_PREFIXES.size > 0, hasJournal: journalTools.length > 0 }
+}
+
+export function setWorkspace(url: string | undefined): void {
+  workspace = url !== undefined && /^https:\/\/linear\.app\/[\w-]+$/.test(url) ? url : workspace
+}
+
+/** Detects ticket systems by the session's tools. Returns whether one is connected. */
+export function learnServers(tools: readonly string[]): boolean {
+  const names = new Map<string, Set<string>>()
+  for (const tool of tools) {
+    const parts = mcpParts(tool)
+    if (parts !== undefined) {
+      names.set(parts.server, (names.get(parts.server) ?? new Set()).add(parts.name))
+    }
+  }
+  let hasJira = false
+  for (const [server, own] of names) {
+    if (own.has('save_issue') && own.has('list_issue_statuses')) {
+      LINEAR_SERVERS.add(server)
+    } else if (own.has('get_issue_fields_schema') && own.has('log_work')) {
+      YOUTRACK_SERVERS.add(server)
+    }
+    hasJira ||= own.has('addCommentToJiraIssue')
+  }
+  return hasJira || LINEAR_SERVERS.size + YOUTRACK_SERVERS.size > 0
+}
+
+const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+
+/** Memory, plans and settings are not code changes. */
+const NOT_CODE = /[\\/]\.claude[\\/](?!worktrees[\\/])|[\\/]memory[\\/]|MEMORY\.md$|[\\/]AppData[\\/]Local[\\/]Temp[\\/]/i
+
+const CHECK =
+  /\b(?:php\s+artisan\s+test|pest|phpunit|phpstan|larastan|pint|vendor[\\/]bin[\\/]\w+|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck|type-check|check|build)(?::[\w-]+)?|vitest|jest|vue-tsc|tsc|eslint|playwright\s+test|cargo\s+(?:test|check|build)|go\s+(?:test|vet|build)|pytest|dotnet\s+(?:build|test)|alc(?:\.exe)?|composer\s+(?:run\s+)?(?:test|lint|ci|check|stan|analyse)|(?:next|vite|nuxt)\s+build|claude(?:\.exe)?\s+plugin\s+(?:test|validate))\b/i
+const COMMIT = /\bgit(?:\s+-[cC]\s+\S+)*\s+commit\b/i
+const PUSH = /\bgit(?:\s+-[cC]\s+\S+)*\s+push\b|\b(?:glab\s+mr|gh\s+pr)\s+create\b/i
+const GH_ISSUE_NOTE = /\bgh\s+issue\s+(?:comment|close|edit)\s+(\d+)\b/i
+const GH_PR_TOUCH = /\bgh\s+pr\s+(?:create|view|checkout|edit|ready|merge)\b/i
+export const SWITCH = /\bgit(?:\s+-[cC]\s+\S+)*\s+(?:checkout|switch)\b/i
+
+function mcpParts(tool: string): { server: string; name: string } | undefined {
+  const parts = tool.split('__')
+  if (parts[0] !== 'mcp' || parts.length < 3) {
+    return undefined
+  }
+  return { server: parts[1] ?? '', name: parts.slice(2).join('__') }
+}
+
+export function isYouTrack(tool: string): boolean {
+  const parts = mcpParts(tool)
+  return parts !== undefined && (YOUTRACK_SERVERS.has(parts.server) || /youtrack/i.test(parts.server))
+}
+
+export function isLinear(tool: string): boolean {
+  const parts = mcpParts(tool)
+  return parts !== undefined && (LINEAR_SERVERS.has(parts.server) || /linear/i.test(parts.server) || parts.name === 'save_issue')
+}
+
+const isJira = (tool: string): boolean => /^mcp__.*Jira/.test(tool)
+
+/** A ticket system call whose arguments can name the session's ticket. */
+export function isTicketTool(tool: string): boolean {
+  return isYouTrack(tool) || isLinear(tool) || isJira(tool)
+}
+
+const isJournal = (tool: string): boolean => journalTools.some(pattern => pattern.test(tool))
+
+/** Repo from `-R owner/repo` or `--repo owner/repo`. */
+function ghRepo(command: string): string | null {
+  const match = command.match(/(?:-R|--repo)[=\s]+([\w.-]+\/[\w.-]+)/)
+  return match?.[1] ?? null
+}
+
+/** GitHub issue that a `gh issue …` command comments on or closes, as `repo#42`. */
+export function ghIssueIn(command: string): string | undefined {
+  const match = command.match(GH_ISSUE_NOTE)
+  if (match?.[1] === undefined) {
+    return undefined
+  }
+  const repo = ghRepo(command)
+  return `${repo === null ? '' : (repo.split('/')[1] ?? '')}#${match[1]}`
+}
+
+export function touchesPr(command: string): boolean {
+  return GH_PR_TOUCH.test(command)
+}
+
+/** Command without embedded texts (heredoc, here-string): a "git commit" inside a script text did not happen. */
+export function withoutText(command: string): string {
+  return command.replace(/<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?\n\s*\2(?=\s|$)/g, '$3').replace(/@(['"])\r?\n[\s\S]*?\n\1@/g, '')
+}
+
+/** What a tool call means for shipping, in flow order; empty: nothing. */
+export function kindsOf(tool: string, input: Readonly<Record<string, unknown>>): Kind[] {
+  if (EDIT_TOOLS.has(tool)) {
+    const path = String(input.file_path ?? input.notebook_path ?? '')
+    return NOT_CODE.test(path) ? [] : ['edit']
+  }
+  if (tool === 'Bash' || tool === 'PowerShell') {
+    // A chain like `npm test && git commit && git push` counts for every step.
+    const command = withoutText(String(input.command ?? ''))
+    const kinds: Kind[] = []
+    if (CHECK.test(command)) {
+      kinds.push('check')
+    }
+    if (COMMIT.test(command)) {
+      kinds.push('commit')
+    }
+    if (PUSH.test(command)) {
+      kinds.push('push')
+    }
+    if (GH_ISSUE_NOTE.test(command)) {
+      kinds.push('note')
+    }
+    return kinds
+  }
+  if (isJournal(tool)) {
+    return ['journal']
+  }
+  const parts = mcpParts(tool)
+  if (parts === undefined) {
+    return []
+  }
+  if (isYouTrack(tool)) {
+    return parts.name === 'add_issue_comment' || parts.name === 'update_issue' ? ['note'] : []
+  }
+  if (isJira(tool)) {
+    return /^(?:addCommentToJiraIssue|editJiraIssue|transitionJiraIssue)$/.test(parts.name) ? ['note'] : []
+  }
+  if (isLinear(tool)) {
+    return parts.name === 'save_comment' || parts.name === 'save_issue' ? ['note'] : []
+  }
+  return parts.name === 'save_merge_request' || parts.name === 'add_commit' ? ['push'] : []
+}
+
+// ---------- Detecting tickets ----------
+
+const GENERIC = /(?<![\p{L}\d_])([A-Z][A-Z0-9]{1,9})-(\d{1,5})(?![\d\p{L}])/gu
+/** GitHub reference `owner/repo#42`; a bare `#42` does not count. */
+const GITHUB_REF = /(?<![\w/])[\w.-]+\/([\w.-]+)#(\d{1,6})\b/
+
+/** The first ticket in a text; undefined: none. */
+export function ticketIn(text: string, isCaseless = false): string | undefined {
+  const known = loose === null ? null : text.match(loose)
+  if (known?.[1] !== undefined && known[2] !== undefined) {
+    return `${known[1].toUpperCase()}-${known[2]}`
+  }
+  const source = isCaseless ? text.toUpperCase() : text
+  for (const match of source.matchAll(GENERIC)) {
+    const prefix = match[1] ?? ''
+    if (LINEAR_TEAMS.has(prefix) || OTHER_PREFIXES.has(prefix)) {
+      return `${prefix}-${match[2] ?? ''}`
+    }
+  }
+  const github = text.match(GITHUB_REF)
+  if (github?.[1] !== undefined && github[2] !== undefined) {
+    return `${github[1]}#${github[2]}`
+  }
+  return undefined
+}
+
+/** Ticket from the arguments of a ticket system call (issueId, id and similar). */
+export function ticketInInput(input: Readonly<Record<string, unknown>>): string | undefined {
+  for (const value of Object.values(input)) {
+    if (typeof value === 'string' && /^[A-Z][A-Z0-9]{1,9}-\d{1,6}$/.test(value)) {
+      return value
+    }
+  }
+  return undefined
+}
+
+/** Link to the ticket: Linear once the workspace is known, other systems via the template from the settings, GitHub for `repo#42` with a known owner. */
+export function ticketUrl(ticket: string, owner: string | null = null): string | undefined {
+  const linear = ticket.match(/^([A-Z][A-Z0-9]{1,9})-\d+$/)
+  if (linear?.[1] !== undefined) {
+    if (LINEAR_TEAMS.has(linear[1])) {
+      return workspace === '' ? undefined : `${workspace}/issue/${ticket}`
+    }
+    return otherUrl === '' ? undefined : otherUrl.replace('{id}', ticket)
+  }
+  const github = ticket.match(/^([\w.-]+)#(\d+)$/)
+  if (github !== null && owner !== null) {
+    return `https://github.com/${owner}/${github[1]}/issues/${github[2]}`
+  }
+  return undefined
+}
+
+/** Makes `ticket` the active ticket and adds it to the list. */
+export function addTicket(progress: Progress, ticket: string): Progress {
+  const tickets = progress.tickets.includes(ticket) ? progress.tickets : [...progress.tickets, ticket]
+  return { ...progress, ticket, tickets }
+}
+
+// ---------- Pull Requests ----------
+
+const PR_URL = /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/(\d+)/
+
+export function prIn(text: string): PullRequest | undefined {
+  const match = text.match(PR_URL)
+  if (match?.[1] === undefined || match[2] === undefined) {
+    return undefined
+  }
+  return { number: Number(match[2]), repo: match[1], url: match[0], state: null, checks: null }
+}
+
+type PrView = {
+  state?: string
+  isDraft?: boolean
+  mergeStateStatus?: string
+  reviewDecision?: string
+  statusCheckRollup?: ReadonlyArray<{ status?: string; conclusion?: string; state?: string }>
+}
+
+/** State and checks from `gh pr view --json state,isDraft,mergeStateStatus,statusCheckRollup`. */
+export function prStatus(view: PrView): { state: PrState; checks: PrChecks | null } {
+  const checks = view.statusCheckRollup ?? []
+  let rollup: PrChecks | null = null
+  if (checks.length > 0) {
+    const failed = checks.some(c => /FAILURE|ERROR|CANCELLED|TIMED_OUT/.test(`${c.conclusion ?? ''}${c.state ?? ''}`))
+    const pending = checks.some(c => /QUEUED|IN_PROGRESS|PENDING|EXPECTED/.test(`${c.status ?? ''}${c.state ?? ''}`))
+    rollup = failed ? 'fail' : pending ? 'pending' : 'pass'
+  }
+  let state: PrState = 'open'
+  if (view.state === 'MERGED') {
+    state = 'merged'
+  } else if (view.state === 'CLOSED') {
+    state = 'closed'
+  } else if (view.isDraft === true) {
+    state = 'draft'
+  } else if (view.mergeStateStatus === 'DIRTY') {
+    state = 'conflict'
+  } else if (rollup === 'fail') {
+    state = 'blocked'
+  } else if (view.reviewDecision === 'CHANGES_REQUESTED') {
+    state = 'changes'
+  } else if (view.reviewDecision === 'REVIEW_REQUIRED') {
+    state = 'review'
+  } else if (view.mergeStateStatus === 'BLOCKED' && rollup !== 'pending') {
+    // While checks are running, GitHub always reports BLOCKED; that is not a problem yet.
+    state = 'blocked'
+  }
+  return { state, checks: rollup }
+}
+
+/** Branches that are not worked on through a PR; a PR "from main" would be an old release. */
+export function isBaseBranch(head: string | null): boolean {
+  return head === null || /^(main|master|production|develop|HEAD)$/.test(head)
+}
+
+// ---------- Progress ----------
+
+export function record(progress: Progress, kind: Kind, ok: boolean, ticket?: string): Progress {
+  const seq = progress.seq + 1
+  if (kind === 'edit') {
+    return ok ? { ...progress, seq, lastEdit: seq, edits: progress.edits + 1 } : progress
+  }
+  const mark: Mark = { seq, ok }
+  const next: Progress = { ...progress, seq, [kind]: mark }
+  const target = ticket ?? progress.ticket
+  if (kind === 'note' && target !== null && target !== undefined) {
+    return { ...addTicket(next, target), notes: { ...progress.notes, [target]: mark } }
+  }
+  return next
+}
+
+export type StepState = 'open' | 'done' | 'stale' | 'failed' | 'running'
+
+export function stateOf(mark: Mark | null | undefined, lastEdit: number): StepState {
+  if (mark === null || mark === undefined) {
+    return 'open'
+  }
+  if (!mark.ok) {
+    return 'failed'
+  }
+  return mark.seq < lastEdit ? 'stale' : 'done'
+}

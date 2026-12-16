@@ -1,0 +1,209 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import { densityFor, titleRoom, viewOf } from './layout'
+import { commentsOf, createdIn, isLinearTicket, issueOf, issuesOf, payloadOf, sortRows, statusesOf, ticketInLink } from './linear'
+import { EMPTY, addTicket, record } from './track'
+import { GERMAN, useSettings } from './testing'
+
+useSettings(GERMAN)
+
+const LIN = 'mcp__claude_ai_Linear'
+const ISSUE = {
+  id: 'ABC-12',
+  title: 'Suche findet Umlaute nicht',
+  description: 'Wer „Müller“ sucht, findet nichts.',
+  priority: { value: 2, name: 'High' },
+  url: 'https://linear.app/acme/issue/ABC-12',
+  status: 'In Progress',
+  statusType: 'started',
+  team: 'Webshop',
+}
+const text = (value: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], isError: false })
+const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns: 160, scroll: { offset: 0, bodyRows: 6 }, view: {} }
+const PANE = {
+  plugin: 'shipline',
+  component: 'Pane',
+  requestId: 'shipline-ticket',
+  surface: 'desktop',
+  props: { title: 'Ticket', isFocused: false, bodyColumns: 60, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} },
+} as const
+
+type Call = { server: string; tool: string; args: Record<string, unknown> }
+
+/** Linear and engine as a mock; returns the calls. */
+function engine(on: any, options: { failWrites?: boolean } = {}): Call[] {
+  const calls: Call[] = []
+  let status = 'In Progress'
+  on('mcp.call', (_: unknown, e: any) => {
+    const call = { server: e.server, tool: e.tool, args: e.args ?? {} }
+    if (call.server !== 'claude.ai Linear') {
+      return { deny: `no connected MCP tool "${call.tool}" on a server named "${call.server}"` }
+    }
+    calls.push(call)
+    if (call.tool.startsWith('save_') && options.failWrites) {
+      return { value: { content: [{ type: 'text', text: 'Keine Berechtigung' }], isError: true } }
+    }
+    if (call.tool === 'save_issue' && typeof call.args.state === 'string') status = call.args.state
+    const answers: Record<string, unknown> = {
+      get_issue: { ...ISSUE, id: call.args.id, status },
+      list_comments: { comments: [{ author: { name: 'Mara Lindt' }, body: 'Index fehlt', createdAt: '2026-12-15T10:00:00Z' }] },
+      list_issues: { issues: call.args.parentId ? [{ ...ISSUE, id: 'ABC-13', title: 'Index bauen' }] : [{ ...ISSUE, id: 'ABC-14', title: 'Export' }] },
+      list_issue_statuses: [{ name: 'Done', type: 'completed' }, { name: 'In Progress', type: 'started' }],
+    }
+    return { value: text(answers[call.tool] ?? { id: 'x' }) }
+  })
+  on('tool.call', () => ({ result: {} }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('turn.complete', () => ({ text: '' }))
+  on('process.run', () => ({ value: { exitCode: 1, stdout: '', stderr: '' } }))
+  return calls
+}
+
+const settle = () => new Promise<void>(resolve => { let n = 0; const tick = (): void => { n++ > 200 ? resolve() : void Promise.resolve().then(tick) }; tick() })
+
+describe('Responses from Linear', () => {
+  test('parsing', async () => {
+    expect(issueOf(payloadOf(text(ISSUE))).priority).toBe(2)
+    expect(issuesOf({ issues: [ISSUE] })[0]?.status).toBe('In Progress')
+    expect(statusesOf([{ name: 'Done', type: 'completed' }, { name: 'Todo', type: 'unstarted' }])).toEqual(['Todo', 'Done'])
+    expect(commentsOf({ comments: [{ body: 'x' }] })[0]?.author).toBe('Unbekannt')
+    expect(sortRows([{ ...ISSUE, priority: 0 }, { ...ISSUE, id: 'ABC-1', priority: 1 }])[0]?.id).toBe('ABC-1')
+    let fault = ''
+    try { payloadOf({ content: [{ type: 'text', text: 'Entity not found' }], isError: true }) } catch (error) { fault = String(error) }
+    expect(fault).toContain('Entity not found')
+  })
+  test('tickets and links', async () => {
+    expect(isLinearTicket('ABC-12')).toBe(true)
+    expect(isLinearTicket('console#4')).toBe(false)
+    expect(isLinearTicket(null)).toBe(false)
+    expect(ticketInLink('https://linear.app/acme/issue/ABC-12/suche')).toBe('ABC-12')
+    expect(ticketInLink('https://example.com/issue/ABC-12')).toBe(undefined)
+    expect(createdIn({ content: JSON.stringify({ id: 'OPS-54', team: 'Operations' }) })).toBe('OPS-54')
+  })
+  test('title takes only the remaining space', async () => {
+    const view = viewOf(addTicket(record(EMPTY, 'edit', true), 'ABC-12'))
+    for (const columns of [40, 60, 80, 100, 120, 160, 240]) {
+      const density = densityFor(view, 'ABC-12', columns, true, 30)
+      const room = titleRoom(view, 'ABC-12', columns, density, 30, true)
+      expect(room === 0 || (room >= 12 && room <= 80)).toBe(true)
+    }
+    expect(titleRoom(view, 'ABC-12', 60, densityFor(view, 'ABC-12', 60, true, 30), 30)).toBe(0)
+  })
+})
+
+describe('Interaction', () => {
+  test('band shows title, status and priority', GERMAN, async ($, on) => {
+    engine(on)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-12' } as never)
+    await settle()
+    const ui = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'AbovePrompt', props: BAND } as never)
+    const drawn = JSON.stringify(await ui.drawn())
+    expect(drawn).toContain('Suche findet')
+    expect(drawn).toContain('Status: In Progress')
+    expect(drawn).toContain('Priorität: Hoch')
+    expect(await ui.find({ key: 'insert' })).toBeDefined()
+    // Two renders in a row must not have a card under the same number, otherwise a closing one gets stuck.
+    const again = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'AbovePrompt', props: BAND } as never)
+    const shifts = [drawn, JSON.stringify(await again.drawn())].map(tree => tree.split('"shift-').length - 1)
+    expect(shifts.sort((a, b) => a - b)).toEqual([0, 32])
+    await again.unmount()
+    // Spacing on the outermost box makes the whole band taller.
+    const root = (await ui.drawn()) as { props: Record<string, unknown> }
+    expect(Object.keys(root.props).filter(name => /^(padding|margin|border)/.test(name))).toEqual([])
+    expect(drawn).toContain('Als Nächstes: Weiter')
+    // Every card explains its element; the button says what the click does.
+    expect(drawn).toContain('Sollte bald drankommen.')
+    expect(drawn).toContain('Daran wird gerade gearbeitet.')
+    expect(drawn).toContain('Öffnet das Ticket im Seitenbereich')
+    expect(drawn).toContain('Legt diesen Auftrag ins Eingabefeld')
+    // Default tooltips would only exist in interactive images.
+    expect(drawn).not.toContain('isInteractive')
+    await ui.unmount()
+  })
+
+  test('title and steps sit side by side', GERMAN, async ($, on) => {
+    engine(on)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-12' } as never)
+    await $.tool.call({ tool: 'Edit', file_path: 'a.ts', old_string: 'a', new_string: 'b' })
+    await settle()
+    for (const bodyColumns of [98, 160]) {
+      const ui = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'AbovePrompt', props: { ...BAND, bodyColumns } } as never)
+      expect((await ui.find({ key: 'ticket-open' }))?.text).toContain('Suche findet')
+      expect(JSON.stringify(await ui.drawn())).toContain('Als Nächstes: Prüfen')
+      await ui.unmount()
+    }
+  })
+
+  test('looking up and creating do not switch the ticket', GERMAN, async ($, on) => {
+    engine(on)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-12' } as never)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-99' } as never)
+    await $.tool.call({ tool: `${LIN}__save_issue`, title: 'Folgepunkt', team: 'Webshop' } as never)
+    const ui = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'AbovePrompt', props: BAND } as never)
+    const drawn = JSON.stringify(await ui.drawn())
+    expect(drawn).toContain('ABC-12')
+    expect(drawn.includes('ABC-99')).toBe(false)
+    await ui.unmount()
+  })
+
+  test('panel: change status and comment', GERMAN, async ($, on) => {
+    const calls = engine(on)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-12' } as never)
+    await $.command.run({ command: 'ticket', args: '' } as never)
+    await settle()
+    const ui = await $.ui.mount(PANE as never)
+    const drawn = JSON.stringify(await ui.drawn())
+    for (const part of ['Mara Lindt', 'Index bauen', 'Status von ABC-12', 'Kommentar in ABC-12']) {
+      expect(drawn).toContain(part)
+    }
+    await ui.select({ key: 'status-ABC-12', value: 'Done' })
+    await settle()
+    expect(calls.filter(c => c.tool === 'save_issue').map(c => c.args)).toEqual([{ id: 'ABC-12', state: 'Done' }])
+    expect(JSON.stringify(await ui.drawn())).toContain('ABC-12 steht auf Done')
+    const field = await ui.find({ type: 'Input' })
+    await ui.input({ key: field!.key!, text: 'Läuft' })
+    await settle()
+    expect(calls.filter(c => c.tool === 'save_comment').map(c => c.args)).toEqual([{ issueId: 'ABC-12', body: 'Läuft' }])
+    await ui.unmount()
+  })
+
+  test('panel: a failed comment is kept', GERMAN, async ($, on) => {
+    engine(on, { failWrites: true })
+    await $.command.run({ command: 'ticket', args: 'ABC-12' } as never)
+    await settle()
+    const ui = await $.ui.mount(PANE as never)
+    const field = await ui.find({ type: 'Input' })
+    await ui.input({ key: field!.key!, text: 'Wichtiger Text' })
+    await settle()
+    const drawn = JSON.stringify(await ui.drawn())
+    expect(drawn).toContain('Nicht gespeichert: Keine Berechtigung')
+    expect(drawn).toContain('Wichtiger Text')
+    await ui.unmount()
+  })
+
+  test('panel without a ticket shows the picker', GERMAN, async ($, on) => {
+    engine(on)
+    await $.command.run({ command: 'ticket', args: '' } as never)
+    await settle()
+    const ui = await $.ui.mount(PANE as never)
+    expect(JSON.stringify(await ui.drawn())).toContain('Meine offenen Tickets')
+    await ui.press({ key: 'pick-ABC-14' })
+    await settle()
+    expect(JSON.stringify(await ui.drawn())).toContain('Status von ABC-14')
+    await ui.unmount()
+  })
+
+  test('right-click queues selected text as a comment', GERMAN, async ($, on) => {
+    const calls = engine(on)
+    await $.tool.call({ tool: `${LIN}__get_issue`, id: 'ABC-12' } as never)
+    const menu = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'ContextMenu', requestId: 'm', props: { selection: { text: 'Befund aus dem Chat' } } } as never)
+    await menu.press({ key: 'quote-ticket' })
+    await settle()
+    await menu.unmount()
+    const ui = await $.ui.mount(PANE as never)
+    expect(JSON.stringify(await ui.drawn())).toContain('Befund aus dem Chat')
+    expect(calls.some(c => c.tool === 'save_comment')).toBe(false)
+    await ui.unmount()
+  })
+})
