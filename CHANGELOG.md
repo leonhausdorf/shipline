@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## 1.2.1
+
+- The band keeps its height when a status or count badge shows, instead of growing by 2 px
+- For contributors: `node dev/raster/serve.mjs` serves a live preview of the band and every card at http://localhost:4517/, drawn from the real code with the rules of the desktop app: hover, cards, light and dark, 100 and 120 % zoom. Build a change there first, then look at it in the app
+
 ## 1.2.0
 
 - The band in the Claude Code extension for VS Code: icons, the pull request with CI, deployments and the next step as a button. In a narrow side bar it wraps instead of cutting off
