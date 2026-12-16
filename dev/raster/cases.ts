@@ -36,7 +36,7 @@ const day = (offset: number): string => {
 
 const DONE = ['edit', 'npm test && git commit -m x && git push && gh pr create']
 const DESCRIPTION =
-  'Wer nach „Rene“ sucht, soll auch „René“ finden. Gilt für Kundennamen und Ansprechpartner, nicht für Ticketnummern.\n\n## Umfang\n\n* Suche in der Kundenliste\n* Suche im Ticketfenster, siehe <issue id="x" label="WEB-40" href="https://linear.app/acme/issue/WEB-40" />\n\nAkzente werden beim Vergleich ignoriert, die Anzeige bleibt unverändert.'
+  'Wer nach „Rene“ sucht, soll auch „René“ finden. Gilt für Kundennamen und Ansprechpartner in `search.ts`, nicht für Ticketnummern.\n\n## Umfang\n\n* Suche in der Kundenliste\n* Suche im Ticketfenster, siehe <issue id="x" label="WEB-40" href="https://linear.app/acme/issue/WEB-40" />\n\nAkzente werden beim Vergleich ignoriert, die Anzeige bleibt unverändert.'
 const COMMENTS: Comment[] = [
   { author: 'Jonas Vehrkamp', body: '„René“ und „Zoé“ fehlen weiter in der Trefferliste, „Müller“ geht.', at: '2026-12-15T14:02:00Z' },
   { author: 'Mara Lindholt', body: 'Ich schau es mir an.', at: '2026-12-14T09:10:00Z' },

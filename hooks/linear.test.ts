@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { densityFor, titleRoom, viewOf } from './layout'
 import { ticketPreview, warningChips } from './cards'
 import { commitOf, webOf } from './git'
-import { commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
+import { codeRuns, commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
 import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
 
@@ -119,9 +119,23 @@ describe('Ticket preview', () => {
 
   test('Markdown becomes one plain paragraph, cut at a word', async () => {
     const markdown = '## Umfang\n\nSiehe <issue id="x" label="ABC-9" href="u" /> und [die Doku](https://x).\n\n* **Liste** eins\n* Liste `zwei`\n\n![Bild](a.png)'
-    expect(plainText(markdown)).toBe('Siehe ABC-9 und die Doku. Liste eins, Liste zwei.')
+    expect(plainText(markdown)).toBe('Siehe ABC-9 und die Doku. Liste eins, Liste `zwei`.')
     expect(cutWords('Wer nach Rene sucht, soll auch René finden', 24)).toBe('Wer nach Rene sucht…')
     expect(cutWords('kurz', 24)).toBe('kurz')
+  })
+
+  test('inline code stays apart, also when cut open', async () => {
+    expect(plainText('In ``plugin.json`` und ` ` die `version`')).toBe('In `plugin.json` und die `version`')
+    expect(codeRuns('In `plugin.json` die Version')).toEqual([
+      { text: 'In ', code: false },
+      { text: 'plugin.json', code: true },
+      { text: ' die Version', code: false },
+    ])
+    expect(codeRuns(cutWords('Siehe `hooks/register.tsx` und mehr', 20))).toEqual([
+      { text: 'Siehe ', code: false },
+      { text: 'hooks/regist', code: true },
+      { text: '…', code: false },
+    ])
   })
 
   test('warnings only when they apply, as chips', async () => {

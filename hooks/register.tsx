@@ -42,6 +42,7 @@ import {
   ticketInLink,
   workspaceOf,
   firstUrl,
+  codeRuns,
 } from './linear'
 import {
   EMPTY,
@@ -126,6 +127,14 @@ const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, ma
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
 const REACH = { paddingY: 1, marginY: -1 }
 const CARD_WIDTH = 288
+/**
+ * The ticket preview fills the widest card the app allows (SHIP-33): the app caps a card at 360 px with 14 px padding
+ * on either side, 332 px inside. A width in `ch` would miss that by the font (44 ch are 334 px in Segoe UI), so the
+ * preview takes the full card and the app's cap sets it; the width of the other cards is its floor.
+ */
+const PREVIEW_WIDTH = { width: '100%', minWidth: CARD_WIDTH / 7.5 } as const
+/** Fill behind inline code, readable on both themes. */
+const CODE_FILL = '#8b949e26'
 /**
  * The one line every card divides with: 1 px, quiet, from edge to edge. A Box with a fill, not an Svg: the browser snaps
  * box edges to device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
@@ -1313,10 +1322,22 @@ export const register: Register = (on, options) => {
       )
       /** Divider of every card; `around` is the room above and below it, in app lines (10 px). */
       const divider = (around = 0): RenderChildren => <Box height={tall(1)} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
+      // Inline code in the monospaced face on a quiet fill, at the size of the text around it; thin spaces keep the
+      // fill off the letters.
+      const runs = (text: string): RenderChildren =>
+        codeRuns(text).map((run, index) =>
+          run.code ? (
+            <Text key={`code-${index}`} mono backgroundColor={CODE_FILL}>
+              {`\u2009${run.text}\u2009`}
+            </Text>
+          ) : (
+            run.text
+          ),
+        )
       const previewBody = (p: Preview): RenderChildren => (
         // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
         // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
-        <Box flexDirection="column" width={CARD_WIDTH / 7.5} rowGap={1.2}>
+        <Box flexDirection="column" {...PREVIEW_WIDTH} rowGap={1.2}>
           <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
             <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
               {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
@@ -1331,7 +1352,7 @@ export const register: Register = (on, options) => {
           </Box>
           {p.description === '' ? null : (
             <Box marginTop={0.4}>
-              <Text size="footnote" dimColor>{p.description}</Text>
+              <Text size="body" dimColor>{runs(p.description)}</Text>
             </Box>
           )}
           {p.comment === null ? null : (
@@ -1343,7 +1364,7 @@ export const register: Register = (on, options) => {
                   <Text size="footnote" weight="semibold">{p.comment.author}</Text>
                   <Text size="footnote" dimColor>{p.comment.when}</Text>
                 </Box>
-                <Text size="footnote" dimColor>{p.comment.text}</Text>
+                <Text size="body" dimColor>{runs(p.comment.text)}</Text>
               </Box>
             </Box>
           )}
