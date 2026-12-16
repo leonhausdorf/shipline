@@ -92,6 +92,8 @@ export type Panel = {
   statuses: string[]
   /** Picker list; null: not loaded yet. */
   rows: IssueRow[] | null
+  /** There are more tickets than `rows` holds. */
+  hasMore: boolean
   query: string
   /** Prefilled or unsent comment. */
   draft: string

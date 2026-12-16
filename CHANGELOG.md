@@ -2,6 +2,13 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- The band in the Claude Code extension for VS Code: icons, the pull request with CI, deployments and the next step as a button. In a narrow side bar it wraps instead of cutting off
+- VS Code cannot show cards on hover, so the **?** button opens their content as a pane: what is next, the ticket preview, pull request, CI, deployment, tasks and the current commit
+- In VS Code the band is there from the start of a session, and **Issues** lists your open tickets beside the chat; **Use** puts the request for one into the prompt
+- YouTrack tickets show title, status and priority too, and appear in the ticket lists; shipline only reads there
+
 ## 1.1.0
 
 - Hover over the ticket number or title to see the ticket: priority, status, title, assignee, due date, release or cycle, sub-issues, a short description and the latest comment

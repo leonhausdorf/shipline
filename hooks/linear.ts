@@ -2,7 +2,7 @@
 
 import type { Issue, IssueComment, IssueRow } from '../types'
 import { t } from './i18n'
-import { LINEAR_TEAMS } from './track'
+import { LINEAR_TEAMS, isYouTrackTicket } from './track'
 
 /** Without control characters the UI rejects (allowed: tab and newline). */
 function clean(value: unknown): string {
@@ -79,6 +79,9 @@ export function issuesOf(payload: unknown): IssueRow[] {
   return rowsOf(payload, 'issues').map(rowOf).filter(row => row.id !== '')
 }
 
+/** Address of the first listed issue; it names the workspace. */
+export const firstUrl = (payload: unknown): string => clean(rowsOf(payload, 'issues')[0]?.url)
+
 export function statusesOf(payload: unknown): string[] {
   const order = ['triage', 'backlog', 'unstarted', 'started', 'completed', 'canceled', 'duplicate']
   return rowsOf(payload, 'statuses')
@@ -110,7 +113,7 @@ export function sortRows(rows: readonly IssueRow[]): IssueRow[] {
 /** Only tickets of known Linear teams are fetched. */
 export function isLinearTicket(ticket: string | null): ticket is string {
   const team = ticket?.match(/^([A-Z][A-Z0-9]{1,9})-\d+$/)?.[1]
-  return team !== undefined && LINEAR_TEAMS.has(team)
+  return team !== undefined && LINEAR_TEAMS.has(team) && !isYouTrackTicket(ticket)
 }
 
 /** Ticket from a Linear link. */

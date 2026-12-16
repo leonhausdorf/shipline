@@ -315,6 +315,26 @@ export const en = {
     updated: 'Band updated.',
   },
 
+  /** The list of tickets beside the chat (VS Code). */
+  issues: {
+    open: 'Issues',
+    title: 'Issues',
+    take: 'Use',
+    started: 'In progress',
+    todo: 'Open',
+    done: 'Done',
+    all: 'My open ones',
+    more: 'There are more. Search for a word to find them.',
+    hint: 'Use puts the request into the prompt.',
+  },
+
+  /** The pane that explains the band where nothing can be pointed at (VS Code). */
+  overview: {
+    open: '?',
+    title: 'shipline: Overview',
+    openTicket: 'Edit ticket',
+  },
+
   legend: {
     title: 'Icons in the band',
     marks: 'Marks on the corner',
