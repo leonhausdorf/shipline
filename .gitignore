@@ -5,3 +5,5 @@ node_modules/
 Thumbs.db
 dev/raster/out/
 .design/
+# Written by dev/raster/run.mjs for one run (also while serve.mjs draws again)
+hooks/zz-raster.test.ts
