@@ -12,7 +12,7 @@ Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit st
 - **Schlägt den nächsten Schritt vor.** Ein Klick legt einen fertigen Auftrag ins Eingabefeld. Abgeschickt wird erst, wenn du Enter drückst.
 - **Zeigt den Pull Request** mit Zustand und CI, auch Konflikte und verlangte Änderungen.
 - **Zeigt Deployments** von GitHub Actions, GitHub Deployments und Laravel Cloud.
-- **Kennt dein Ticket.** Ist Linear oder YouTrack verbunden, siehst du Titel, Status und Priorität. Zeigst du auf Nummer oder Titel, erscheint eine Vorschau mit Zuständig und, aus Linear, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. Für Linear-Tickets öffnet `/ticket` einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
+- **Kennt dein Ticket.** Ist Linear oder YouTrack verbunden, siehst du Titel, Status und Priorität. Zeigst du auf die Nummer, erscheint eine Vorschau mit Zuständig und, aus Linear, Fälligkeit, Release, Unteraufgaben, letztem Kommentar und dem, was das Ticket blockiert. Für Linear-Tickets öffnet `/ticket` einen Seitenbereich, in dem du suchst, kommentierst und den Status änderst.
 - **Erklärt jedes Icon.** In der Desktop-App genügt es, mit der Maus darauf zu zeigen. In VS Code öffnet der Knopf **?** dieselben Erklärungen als Bereich.
 - **Zeigt deine Issues neben dem Chat (VS Code).** **Issues** öffnet deine offenen Tickets aus Linear und YouTrack mit Suche. **Übernehmen** macht ein Ticket zum aktiven und legt den Auftrag dazu ins Eingabefeld.
 

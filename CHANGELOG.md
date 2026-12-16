@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- The ticket preview opens on priority, number and status only, so a quick move along the band no longer shows it twice
+
 ## 1.2.0
 
 - The band in the Claude Code extension for VS Code: icons, the pull request with CI, deployments and the next step as a button. In a narrow side bar it wraps instead of cutting off
