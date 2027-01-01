@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken
+
 ## 1.2.3
 
 - The ticket preview is as wide as the app lets a card be (360 px), description and comment are in body text size, and inline code in them shows as code
