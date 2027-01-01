@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { ENGLISH, GERMAN } from './testing'
-import { isOneLine } from './vscode'
+import { fitBand, isOneLine } from './vscode'
 
 const LIN = 'mcp__claude_ai_Linear'
 const PR_URL = 'https://github.com/acme/shop/pull/389'
@@ -104,6 +104,14 @@ describe('VS Code', () => {
     expect(isOneLine(45, 350, 40)).toBe(false)
     // A short title needs less.
     expect(isOneLine(55, 350, 5)).toBe(true)
+  })
+
+  test('never more than two lines: tasks and Claude\'s badges give way, the pull request stays', async () => {
+    const parts = { front: 100, buttons: 210, title: 30, tasks: [62], lead: [92, 110], own: [48, 48] }
+    expect(fitBand(120, parts)).toEqual({ lines: 1, hasTasks: true, lead: 2, own: 2, title: 25 })
+    expect(fitBand(70, parts)).toEqual({ lines: 2, hasTasks: true, lead: 2, own: 2, title: 18 })
+    expect(fitBand(42, parts)).toEqual({ lines: 2, hasTasks: false, lead: 1, own: 1, title: 14 })
+    expect(fitBand(20, parts).lead).toBe(1)
   })
 
   test('band is there before anything happened, the desktop app stays quiet', GERMAN, async ($, on) => {

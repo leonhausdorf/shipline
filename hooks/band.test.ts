@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { densityFor, viewOf } from './layout'
+import { fitTerminal } from './fit'
+import { viewOf } from './layout'
 import { EMPTY, addTicket, ghIssueIn, kindsOf, normalize, prIn, prStatus, record, stateOf, ticketIn, ticketUrl } from './track'
 import { GERMAN, useSettings } from './testing'
 
@@ -118,13 +119,33 @@ describe('Flow', () => {
     expect(viewOf(progress).steps.find(step => step.kind === 'push')?.label).toBe('CI')
   })
 
-  test('width: names go first, then the ticket', async () => {
-    let progress = addTicket(record(EMPTY, 'edit', true), 'WEB-13')
-    progress = record(progress, 'check', true)
-    const view = viewOf(progress)
-    expect(densityFor(view, 'WEB-13', 140)).toBe('full')
-    expect(densityFor(view, 'WEB-13', 50)).toBe('dots')
-    expect(densityFor(view, 'WEB-13', 30)).toBe('narrow')
+  test('terminal width: title and names go first, the ticket and a red CI stay', async () => {
+    const parts = {
+      ticket: 'WEB-13',
+      title: 'Suche findet Namen mit Akzent',
+      details: [{ text: 'In Progress', rank: 5 }, { text: 'Hoch', rank: 6 }, { text: '#389 CI rot', rank: 0 }, { text: '3 Agenten', rank: 4 }],
+      steps: ['Prüfung', 'Commit', 'CI', 'Ticket', 'Merge'],
+      action: 'CI-Fehler beheben',
+    }
+    const used = (fit: ReturnType<typeof fitTerminal>): number => {
+      const steps = fit.steps === 'none' ? 0 : 5 * 2 - 1 + (fit.steps === 'names' ? parts.steps.join('').length + 5 * 3 - 2 : 0) + 2
+      const ticket = (fit.hasTicket ? 6 + 2 : 0) + (fit.title === 0 ? 0 : fit.title + 1) + (fit.details.length === 0 ? 0 : fit.details.join(' · ').length + 1)
+      return ticket + steps + 2 + parts.action.length
+    }
+    for (let columns = 30; columns <= 200; columns += 1) {
+      const fit = fitTerminal(columns, parts)
+      expect(used(fit) <= columns).toBe(true)
+      expect(fit.hasTicket).toBe(true)
+      if (columns >= 40) expect(fit.details).toContain('#389 CI rot')
+    }
+    expect(fitTerminal(52, parts).steps).toBe('dots')
+    expect(fitTerminal(160, parts)).toEqual({ hasTicket: true, details: parts.details.map(one => one.text), steps: 'names', title: 29 })
+    // A pull request in good order shrinks to its number before it goes, and nothing less important takes its place.
+    const fine = { ...parts, details: [{ text: '#389 Freigegeben', short: '#389', rank: 2 }, { text: '3 Agenten', rank: 4 }], action: 'Mergen' }
+    expect(fitTerminal(38, fine).details).toEqual(['#389'])
+    expect(fitTerminal(28, fine).details).toEqual([])
+    // Too narrow for anything but the action.
+    expect(fitTerminal(20, parts)).toEqual({ hasTicket: false, details: [], steps: 'none', title: 0 })
   })
 })
 

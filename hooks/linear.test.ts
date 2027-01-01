@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { densityFor, titleRoom, viewOf } from './layout'
 import { ticketPreview, warningChips } from './cards'
 import { commitOf, webOf } from './git'
 import { codeRuns, commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
-import { EMPTY, addTicket, record } from './track'
 import { GERMAN, useSettings } from './testing'
 
 useSettings(GERMAN)
@@ -82,15 +80,6 @@ describe('Responses from Linear', () => {
     expect(ticketInLink('https://linear.app/acme/issue/ABC-12/suche')).toBe('ABC-12')
     expect(ticketInLink('https://example.com/issue/ABC-12')).toBe(undefined)
     expect(createdIn({ content: JSON.stringify({ id: 'OPS-54', team: 'Operations' }) })).toBe('OPS-54')
-  })
-  test('title takes only the remaining space', async () => {
-    const view = viewOf(addTicket(record(EMPTY, 'edit', true), 'ABC-12'))
-    for (const columns of [40, 60, 80, 100, 120, 160, 240]) {
-      const density = densityFor(view, 'ABC-12', columns, true, 30)
-      const room = titleRoom(view, 'ABC-12', columns, density, 30, true)
-      expect(room === 0 || (room >= 12 && room <= 80)).toBe(true)
-    }
-    expect(titleRoom(view, 'ABC-12', 60, densityFor(view, 'ABC-12', 60, true, 30), 30)).toBe(0)
   })
 })
 

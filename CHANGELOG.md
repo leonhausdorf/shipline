@@ -4,9 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
-- VS Code: the overview opens again when a ticket's description or comment contains inline code
+- Narrow bands keep what matters: the terminal always shows the ticket number and a red CI, VS Code never needs more than two lines, and on the desktop the steps badge makes room for the title
+- The legend explains the states of a pull request
 - The band leads all the way to the merge: an open pull request is no longer "Done" once CI passes. It shows **Waiting for review**, then **Merge** as the next step, and **Done** after the merge. A draft suggests **Mark ready**, a branch behind its target **Update branch**
 - An approved pull request and an outdated branch have their own icon and explanation, and a review that comes in shows up without a new message
+- VS Code: the overview opens again when a ticket's description or comment contains inline code
 - The README names the oldest supported Claude Code, 2.1.335, and every change is tested with it
 - `/shipline` names Linear and YouTrack separately, so an error from YouTrack no longer shows up as one from Linear
 - The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken
