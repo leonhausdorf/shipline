@@ -22,7 +22,7 @@
   --chrome: #666; --chrome-strong: #333;
 }
 * { box-sizing: border-box; }
-body { background: var(--cds-surface-1); color: var(--cds-text-primary); font: 14px/20px "Segoe UI", system-ui, sans-serif; margin: 24px; width: 1300px; }
+body { background: var(--cds-surface-1); color: var(--cds-text-primary); font: 14px/20px var(--face, "Segoe UI", system-ui, sans-serif); margin: 24px; width: 1300px; }
 h1 { font-size: 18px; line-height: 24px; margin: 0 0 4px; }
 h2 { font-size: 15px; margin: 28px 0 8px; color: var(--chrome-strong); }
 h3 { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--chrome); margin: 16px 0 4px; }
@@ -42,14 +42,15 @@ a { color: var(--cds-text-accent); text-decoration: none; text-underline-offset:
 a .t:not([style*="color:"]) { color: var(--cds-text-primary); }
 /* Buttons in the band: 28 px on one 20 px line, framed with a fill, plain without until pointed at. */
 button { font: inherit; font-weight: 400; color: var(--cds-text-primary); display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: 100%; min-width: 0; border: 0; white-space: nowrap; height: 28px; padding: 4px 10px; border-radius: 8px; margin-block: -4px; background: var(--cds-fill-secondary); }
-button.plain { background: none; }
+/* Plain: 6 px inside and one line high (data-press-plain in the bundle). */
+button.plain { background: none; padding: 0 6px; height: auto; min-height: 1lh; margin-block: 0; }
 button.dim { color: var(--cds-text-secondary); }
 button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .t { min-width: 0; }
 /* Hover card: 10 px by 14 px inside, 12 px corners, 8 px above its anchor. */
-.card { display: none; position: fixed; z-index: 10; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 10px 14px; background: var(--cds-surface-3); color: var(--cds-text-primary); font: 400 14px/20px "Segoe UI", system-ui, sans-serif; border-radius: 12px; box-shadow: inset 0 0 0 var(--cds-ring-inner) var(--cds-ring-color), 0 0 0 var(--cds-ring-outer) var(--cds-ring-color), var(--cds-shadow-popover); white-space: pre-wrap; overflow-wrap: break-word; }
+.card { display: none; position: fixed; z-index: 10; width: max-content; max-width: min(360px, calc(100vw - 16px)); padding: 10px 14px; background: var(--cds-surface-3); color: var(--cds-text-primary); font: 400 14px/20px var(--face, "Segoe UI", system-ui, sans-serif); border-radius: 12px; box-shadow: inset 0 0 0 var(--cds-ring-inner) var(--cds-ring-color), 0 0 0 var(--cds-ring-outer) var(--cds-ring-color), var(--cds-shadow-popover); white-space: pre-wrap; overflow-wrap: break-word; }
 .card.open { display: flex; }
-.card.static { position: relative; }
+.card.static { position: relative; flex-direction: column; }
 /* Grid: red edges of the text area, yellow line at 24 px (icon column), blue every 4 px. */
 .cg { position: absolute; inset: 10px 14px; pointer-events: none; background: linear-gradient(#ff3b30, #ff3b30) 0 0 / 1px 100% no-repeat, linear-gradient(#ffd60a, #ffd60a) 24px 0 / 1px 100% no-repeat, linear-gradient(#ff3b30, #ff3b30) 100% 0 / 1px 100% no-repeat, repeating-linear-gradient(#00d5ff40 0 1px, transparent 1px 4px); }
 /* Band: red centre line, blue cap height, white 8 px columns. */
@@ -69,3 +70,15 @@ figcaption { font-size: 12px; line-height: 16px; color: var(--chrome); margin-bo
 /* A Button holding an Svg or a Box is a card button: no frame, 10 px inside (none when plain), its fill on hover. */
 .cardbtn { display: flex; flex: none; line-height: 0; border-radius: 12px; }
 a.iconlink { display: inline-flex; align-items: center; height: 20px; }
+
+/* Windows, and everything VS Code draws: 13 px on lines of 18.2 px, spacing down in whole lines. */
+#others { display: flex; flex-wrap: wrap; gap: 0 24px; align-items: flex-start; }
+.pane { border: 1px solid var(--cds-border); border-radius: 10px; padding: 14px; overflow: hidden; }
+.fld { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.fld label { font-size: 12px; line-height: 16px; color: var(--cds-text-secondary); }
+.fld .inp { width: 100%; border: 1px solid #8886; border-radius: 8px; padding: 5px 10px; color: var(--cds-text-secondary); }
+.fld button, .pane button:not(.plain) { margin-block: 0; }
+.md { white-space: pre-wrap; }
+.s-vscode .pane, .s-vscode .vsband { font-size: 13px; line-height: 1.4; --engine-row-unit: 1lh; }
+.s-vscode button { height: 24px; padding: 0 8px; margin: 0; border-radius: 4px; align-self: flex-start; font-weight: 400; }
+.s-vscode .t[style*="font-weight:580"] { font-weight: 700 !important; font-size: inherit !important; line-height: inherit !important; }

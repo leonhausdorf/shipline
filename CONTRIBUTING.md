@@ -35,6 +35,24 @@ A ticket at the start of a merged title counts as finished and goes into the nex
 - Build a change to the drawing in the live preview first: `node dev/raster/serve.mjs`, then open http://localhost:4517/. It draws the real plugin code with the rules of the desktop app, with hover, light and dark, and 100 or 120 % zoom. Look at it in the app once it is right there.
 - When the drawing changes (band, cards, [`hooks/vscode.tsx`](hooks/vscode.tsx)), `node dev/raster/run.mjs` reports no findings, and the description says which surfaces and themes you looked at: desktop app, VS Code, terminal, light and dark.
 
+## Spacing and hierarchy
+
+Distances come from [`hooks/space.ts`](hooks/space.ts) and nowhere else. A number of its own next to a gap, margin or padding needs a reason in a comment.
+
+| Step | px | For |
+| --- | --- | --- |
+| tight | 4 | a heading and its text, one-line entries of a list |
+| near | 8 | neighbours in a row, parts of one group, list entries of two lines |
+| group | 12 | above and below a line, parts of one subject |
+| apart | 16 | between clusters in a row, between blocks of a card |
+| section | 24 | between the sections of a window |
+
+Inside a badge or chip: 8 px to the edge, 4 px from icon to word. The terminal counts whole cells.
+
+Text has five roles: the title (one per window), a name (bold), the heading of a section (bold and quiet), content (plain), and what accompanies it (quiet).
+
+`node dev/raster/run.mjs` measures every distance and every text against this, on the desktop and in VS Code, in two fonts. `RASTER_THEME=light` draws the pictures in the light theme.
+
 ## Changelog and versions
 
 - A change users will notice gets one line under "Unreleased" in [`CHANGELOG.md`](CHANGELOG.md).
