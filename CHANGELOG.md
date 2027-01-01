@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- **All the way to PR**: a second button puts every open step into one request, from the checks to the ticket comment. Claude stops when something fails and does not merge
 - More deployment commands are recognized: `vercel` alone, Railway, EAS, Firebase, SST, Serverless, CDK, kubectl, Terraform and Helm
 - Open review comments on the pull request: the band shows their number and suggests going through them before the merge, also in a new session
 - When CI is red, the card and the request name the checks that failed

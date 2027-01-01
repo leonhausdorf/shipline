@@ -16,11 +16,12 @@ import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
 import { drawRow, drawRows } from './rows'
 import type { RowsModel } from './rows'
-import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, threadsCard, ticketCard, ticketPreview, titleCard } from './cards'
+import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, chainCard, stepCard, threadsCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card, Preview } from './cards'
 import { PR_COLOR, prIcon, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
-import { fitDesktop, fitTerminal } from './fit'
+import { chainOf } from './chain'
+import { fitDesktop, fitTerminal, hasTerminalExtra, roomForExtra } from './fit'
 import type { Detail } from './fit'
 import { commitOf } from './git'
 import { activeOf, brokenOf, flowOf } from './flow'
@@ -1014,7 +1015,9 @@ async function situationOf($: EngineInterface) {
         ? { label: t().action.fix, prompt: t().prompt.broken(wordsOf(broken).failed), tone: 'danger' as const }
         : null
   const action = active !== null ? { label: ACTS[active].mode === 'wait' ? wordsOf(active).running : t().action.now(wordsOf(active).running), prompt: '', tone: 'accent' as const } : resume !== null ? resume : live.next !== null && automatic?.tone !== 'danger' ? { ...live.next, tone: 'neutral' as const } : automatic
-  return { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, resume, action }
+  // While something runs or has to be fixed first, there is one thing to do and no shortcut.
+  const chain = active !== null || resume !== null ? null : chainOf(view, current)
+  return { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, resume, action, chain }
 }
 type Situation = Awaited<ReturnType<typeof situationOf>>
 
@@ -1267,7 +1270,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const known = await situationOf($)
-    const { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, action } = known
+    const { current, live, deploy, hasLive, parts, view, issue, latest, commit, pr, url, active, last, action, chain } = known
     const isQuiet = e.props.hasSurvey || (await read($, hidden)) || (view.isIdle && current.ticket === null && current.pr === null && !hasLive && e.surface !== 'vscode')
     // In VS Code the band is there from the start: its buttons are the way to the tickets.
     if (isQuiet) {
@@ -1463,6 +1466,24 @@ export const register: Register = (on, options) => {
           {floating(body)}
         </Box>
       )
+      /** A badge that is a button: a click puts `prompt` into the prompt. */
+      const pressBadge = (key: string, one: Drawn, prompt: string, body: RenderChildren): RenderChildren[] => [
+        // One px higher keeps the button in line with the other badges.
+        <Svg key={`${key}-line`} source={LINE_SPACER} alt="" width={1} height={1} />,
+        withCard(
+          key,
+          <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x} paddingY={HALF_PX.y}>
+            <Svg source={themed(pressable(one).source)} alt="" width={one.width} height={PRESS_HEIGHT} />
+            {/* The button lies transparent over the badge, filled with spaces across the full width. That way its fill fades in smoothly. */}
+            <Box position="absolute" top={0} left={0}>
+              <Button key={key} label={one.alt} plain onPress={() => toPrompt($, prompt)}>
+                <Text color={CLEAR} wrap="truncate">{'\u00a0'.repeat(Math.ceil(one.width / 3) + 1)}</Text>
+              </Button>
+            </Box>
+          </Box>,
+          body,
+        ),
+      ]
       const small = (source: string, alt: string): Drawn => ({ source, alt, width: 16 })
 
       const { flow, git, deploys, own } = marksOf(known)
@@ -1477,7 +1498,7 @@ export const register: Register = (on, options) => {
       const priority = issue === null ? '' : priorityIcon(issue.priority)
       const status = issue === null ? null : planBadge(live.plan, issue)
       const step = joined ?? following ?? now
-      const fit = fitDesktop(e.props.bodyColumns, {
+      const sizes = {
         status: status === null ? 16 : 16 + 8 + status.width,
         id: current.ticket?.length ?? 0,
         title: title.length,
@@ -1487,7 +1508,12 @@ export const register: Register = (on, options) => {
         nextStep: (following ?? now)?.width ?? 0,
         lead: lead.reduce((sum, badge) => sum + badge.one.width + 8, 0),
         ...(status === null ? {} : { tasks: status.width + 8 }),
-      })
+      }
+      // The shortcut with its word, else only its icon, else not at all.
+      const shortcuts = chain === null ? [] : [chain.word, ''].map(word => ({ ...flowBadge({ icon: 'chain', word, tone: 'next', hint: chain.word }, 'next'), alt: `${chain.word}: ${t().chain.tag}` }))
+      const room = roomForExtra(e.props.bodyColumns, sizes, shortcuts.map(one => one.width + 8))
+      const shortcut = shortcuts.find(one => one.width + 8 === room) ?? null
+      const fit = fitDesktop(e.props.bodyColumns, { ...sizes, lead: sizes.lead + (room ?? 0) })
       const shownStep = fit.steps === 'both' ? step : fit.steps === 'next' ? (following ?? now) : null
       lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, title ${fit.title}, badges ${fit.badges}/${badges.length}`
       const id = current.ticket === null ? null : <Text bold>{current.ticket}</Text>
@@ -1581,27 +1607,16 @@ export const register: Register = (on, options) => {
             </Box>
           )}
           <Box key="spacer" flexGrow={1} minWidth={2} />
+          {shortcut === null || chain === null ? null : (
+            <Box key="chain" flexDirection="column" alignItems="flex-end" flexShrink={0} marginRight={8 / 7.5}>
+              {pressBadge('chain', shortcut, chain.prompt, cardBody(chainCard(chain)))}
+            </Box>
+          )}
           {shownStep === null ? null : (
             <Box key="flow" flexDirection="column" alignItems="flex-end" flexShrink={0}>
               {/* The next step is the button itself: a click puts the request into the prompt. */}
               {flow.next !== null && action !== null && action.prompt !== '' ? (
-                [
-                  // One px higher keeps the button in line with the other badges.
-                  <Svg key="insert-line" source={LINE_SPACER} alt="" width={1} height={1} />,
-                  withCard(
-                    'insert',
-                    <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x} paddingY={HALF_PX.y}>
-                      <Svg source={themed(pressable(shownStep).source)} alt="" width={shownStep.width} height={PRESS_HEIGHT} />
-                      {/* The button lies transparent over the badge, filled with spaces across the full width. That way its fill fades in smoothly. */}
-                      <Box position="absolute" top={0} left={0}>
-                        <Button key="insert" label={shownStep.alt} plain onPress={() => toPrompt($, action.prompt)}>
-                          <Text color={CLEAR} wrap="truncate">{'\u00a0'.repeat(Math.ceil(shownStep.width / 3) + 1)}</Text>
-                        </Button>
-                      </Box>
-                    </Box>,
-                    stepBody,
-                  ),
-                ]
+                pressBadge('insert', shownStep, action.prompt, stepBody)
               ) : (
                 withCard('flow-step', draw(shownStep, 'flow-step', BADGE_HEIGHT), stepBody, BADGE_HEIGHT)
               )}
@@ -1629,11 +1644,13 @@ export const register: Register = (on, options) => {
           own,
           flow,
           prompt: action?.prompt ?? '',
+          chain: chain?.word ?? null,
           hasIssues: parts.tickets,
           columns: e.props.bodyColumns,
         },
         {
           insert: () => toPrompt($, action?.prompt ?? ''),
+          insertChain: () => toPrompt($, chain?.prompt ?? ''),
           openIssues: () => openIssues($),
           openOverview: () => $.ui.open({ id: OVERVIEW, title: t().overview.title }),
         },
@@ -1651,13 +1668,15 @@ export const register: Register = (on, options) => {
       ...live.badges.map(badge => ({ text: badge.label, rank: badge.tone === 'danger' ? 1 : 4 })),
       ...(view.branchHint === null ? [] : [{ text: t().band.branch(view.branchHint), rank: 1 }]),
     ]
-    const fit = fitTerminal(e.props.bodyColumns, {
+    const sizes = {
       ticket: ticketText,
       title: issue?.title ?? '',
       details,
       steps: view.isIdle || view.isComplete ? [] : view.steps.map(step => step.label),
       action: action?.label ?? '',
-    })
+    }
+    const hasChain = chain !== null && hasTerminalExtra(e.props.bodyColumns, sizes, chain.word)
+    const fit = fitTerminal(e.props.bodyColumns - (hasChain ? chain.word.length + 2 : 0), sizes)
     lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, title ${fit.title}, steps ${fit.steps}, details ${fit.details.length}/${details.length}`
     const ticketLabel = (
       <Text bold color={current.ticket === null && pr === null ? 'warning' : 'text'}>
@@ -1686,6 +1705,7 @@ export const register: Register = (on, options) => {
           </Box>
         )}
         <Box key="spacer" flexGrow={1} />
+        {hasChain ? <Button key="chain" plain onPress={() => toPrompt($, chain.prompt)}><Text dimColor>{chain.word}</Text></Button> : null}
         {actionNode}
       </Box>
     )
@@ -1694,7 +1714,7 @@ export const register: Register = (on, options) => {
   // Overview: the hover cards of the desktop app as a pane, opened from the band in VS Code.
   on('ui.render', { component: 'Pane', requestId: OVERVIEW }, async ($, e) => {
     const known = await situationOf($)
-    const { current, parts, issue, latest, commit, action } = known
+    const { current, parts, issue, latest, commit, action, chain } = known
     // Redraws when the check mark after copying is due to go.
     await read($, beatAtom)
     const { flow, git, deploys, own, tasks } = marksOf(known)
@@ -1704,6 +1724,7 @@ export const register: Register = (on, options) => {
       {
         step: stepCard(flow, prompt),
         insert: flow.next === null || prompt === '' ? null : flow.next.word,
+        chain: chain === null ? null : chainCard(chain),
         preview: issue === null ? null : ticketPreview(issue, latest, Date.now()),
         ticket: current.ticket !== null || parts.tickets ? noTicketCard(current.ticket) : null,
         marks: [...tasks, ...git, ...deploys, ...own],
@@ -1712,6 +1733,7 @@ export const register: Register = (on, options) => {
       },
       {
         insert: () => toPrompt($, prompt),
+        insertChain: () => toPrompt($, chain?.prompt ?? ''),
         copy: (surface: RenderSurface) => (commit === null ? undefined : copySha($, commit.sha, surface)),
         openTicket: isLinearTicket(current.ticket) ? () => openPanel($) : null,
       },
@@ -1757,6 +1779,7 @@ export const register: Register = (on, options) => {
       ['stop', 'missing', say.aborted],
       ['alert', 'failed', say.error],
       ['fix', 'next', say.fix],
+      ['chain', 'next', say.chain],
     ]
     return (
       <Box flexDirection="column" rowGap={1}>

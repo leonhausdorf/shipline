@@ -70,6 +70,20 @@ export function fitDesktop(columns: number, parts: DesktopParts): DesktopFit {
   return found
 }
 
+/**
+ * The first of `widths` that fits beside everything else, null for none: an extra button never costs
+ * a badge, the steps or a readable title.
+ */
+export function roomForExtra(columns: number, parts: DesktopParts, widths: readonly number[]): number | null {
+  const plain = fitDesktop(columns, parts)
+  const fits = (width: number): boolean => {
+    const fit = fitDesktop(columns, { ...parts, lead: (parts.lead ?? 0) + width })
+    return fit.badges === plain.badges && fit.hasTasks === plain.hasTasks && fit.hasPriority === plain.hasPriority && fit.steps === plain.steps && fit.title >= Math.min(plain.title, 24)
+  }
+  // Where the title is gone already, there is no room to give away.
+  return plain.title === 0 && parts.title > 0 ? null : (widths.find(fits) ?? null)
+}
+
 // ---------- Terminal ----------
 
 /** One piece of text beside the ticket. The lower `rank`, the longer it stays, at last as `short`; the order on screen is that of the list. */
@@ -91,6 +105,13 @@ const TITLE_MIN = 12
 const TITLE_MAX = 80
 /** From this rank on a detail is only kept when the steps fit as well. */
 const MINOR = 2
+
+/** An extra button in the terminal: only if nothing but a few characters of the title has to go. */
+export function hasTerminalExtra(columns: number, parts: TerminalParts, extra: string): boolean {
+  const plain = fitTerminal(columns, parts)
+  const fit = fitTerminal(columns - extra.length - GROUP, parts)
+  return fit.hasTicket === plain.hasTicket && fit.steps === plain.steps && fit.details.join() === plain.details.join() && fit.title >= Math.min(plain.title, 24)
+}
 
 /**
  * The action always stays. Then, as long as there is room: the ticket number, what is broken (rank 0 and 1),

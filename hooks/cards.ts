@@ -5,6 +5,7 @@
 import type { Badge, Deploy, Issue, IssueRow, Latest, PlanItem, PrState, PullRequest } from '../types'
 import { THREADS_PATH, TONE_FILL, avatarSvg, badgeIcon, cardIcon, cardSvg, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
 import type { Drawn } from './badges'
+import type { Chain } from './chain'
 import type { Flow, FlowMark } from './flow'
 import { cardGlyph, priorityIcon, statusColor, statusIcon, svg16 } from './icons'
 import { t } from './i18n'
@@ -278,6 +279,16 @@ export function promptPreview(prompt: string): string {
 function markLabel(mark: FlowMark | undefined): string | undefined {
   const say = t().card
   return mark === null || mark === undefined ? undefined : { running: say.running, done: say.last, failed: say.failed, waiting: say.waiting, blocked: say.blocked }[mark]
+}
+
+/** The button that puts all open steps into one request. */
+export function chainCard(chain: Chain): Card {
+  const say = t()
+  const icon = flowIcon({ icon: 'chain', word: '', tone: 'next', hint: '' })
+  return {
+    sections: [{ icon, title: chain.word, tag: say.chain.tag, text: say.chain.meaning(chain.steps.map(step => say.chain.name[step]).join(', ')) }],
+    click: { text: say.card.draft, detail: promptPreview(chain.prompt) },
+  }
 }
 
 const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`

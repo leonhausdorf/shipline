@@ -281,10 +281,11 @@ export function planBadge(plan: readonly PlanItem[], issue: IssueRow | null = nu
 
 /** Open review comments: a speech bubble. */
 export const THREADS_PATH = '<path d="M2.2 1.6h7.6c.6 0 1 .4 1 1v4.8c0 .6-.4 1-1 1H6L3.4 10.6V8.4H2.2c-.6 0-1-.4-1-1V2.6c0-.6.4-1 1-1Z"/><path d="M4 4h4M4 6h2.4"/>'
-export type FlowIcon = ActKind | 'comment' | 'fix' | 'go' | 'finish' | 'stop' | 'alert'
+export type FlowIcon = ActKind | 'chain' | 'comment' | 'fix' | 'go' | 'finish' | 'stop' | 'alert'
 
 const OTHER_PATH: Record<Exclude<FlowIcon, ActKind>, string> = {
   comment: THREADS_PATH,
+  chain: '<path d="M1.8 2.4v7.2L6 6ZM6.2 2.4v7.2L10.4 6Z"/>',
   fix: BADGE_PATH.bug,
   alert: BADGE_PATH.alert,
   stop: '<path d="M4 1.2h4L10.8 4v4L8 10.8H4L1.2 8V4ZM4.4 4.4l3.2 3.2M7.6 4.4 4.4 7.6"/>',
