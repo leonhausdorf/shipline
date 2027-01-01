@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- One spacing scale for the band, the cards and every window, in the desktop app, VS Code and the terminal: 4, 8, 12, 16 and 24 px, the same in every font. Headings look alike everywhere, all cards are equally wide, and text in badges no longer runs into the edge on macOS
 - **All the way to PR**: a second button puts every open step into one request, from the checks to the ticket comment. Claude stops when something fails and does not merge
 - More deployment commands are recognized: `vercel` alone, Railway, EAS, Firebase, SST, Serverless, CDK, kubectl, Terraform and Helm
 - Open review comments on the pull request: the band shows their number and suggests going through them before the merge, also in a new session

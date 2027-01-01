@@ -2,12 +2,14 @@
 //
 //   node dev/raster/run.mjs                 all cases
 //   node dev/raster/run.mjs "Ticket|PR"     only cases whose name contains one of the words
+//   RASTER_THEME=light ...                  the pictures in the light theme
 //   RASTER_FOCUS="title|ticket-id" ...      also focus.png and focus-grid.png with only the cards of these anchors
 //
 // 1. Lets `claude plugin test` draw every case of cases.ts with the real plugin code.
 // 2. Draws the trees in a headless browser with the rules of the desktop app (page.js).
-// 3. Measures every card against the grid and writes to dev/raster/out:
-//    bands.png (all bands), cards.png (every card once, with the grid on top), report.txt, index.html.
+// 3. Measures every distance on every surface against the scale of hooks/space.ts (space.js), in two fonts, and every
+//    card against its grid (page.js); writes to dev/raster/out:
+//    bands.png (all bands), others.png (windows and VS Code), cards.png (every card once, with the grid on top), report.txt, index.html.
 // Exit code 0 without findings, 1 with findings, 2 if something is missing to check at all.
 
 import { spawn, spawnSync } from 'node:child_process'
@@ -20,6 +22,8 @@ const HERE = dirname(fileURLToPath(import.meta.url))
 const ROOT = resolve(HERE, '..', '..')
 const OUT = join(HERE, 'out')
 const TEMP_TEST = join(ROOT, 'hooks', 'zz-raster.test.ts')
+/** RASTER_THEME=light draws the pictures in the light theme; distances are the same. */
+const THEME = process.env.RASTER_THEME === 'light' ? 'light' : 'dark'
 const only = process.argv[2] ?? ''
 
 function newest(dir, file) {
@@ -85,20 +89,20 @@ function draw() {
 
 function page(data) {
   const css = readFileSync(join(HERE, 'page.css'), 'utf8')
-  const js = readFileSync(join(HERE, 'page.js'), 'utf8')
+  const js = ['space.js', 'page.js'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>shipline Raster</title><style>${css}</style></head>
 <body><h1>shipline · Raster</h1><p class="lead">Aus dem echten Plugin-Code gezeichnet (claude plugin test), dargestellt nach den Regeln der Desktop-App.</p>
-<div id="focus"></div><h2>Band</h2><div id="bands"></div><h2>Karten mit Raster</h2><div id="cards"></div>
+<div id="focus"></div><h2>Band</h2><div id="bands"></div><h2>Fenster und VS Code</h2><div id="others"></div><h2>Karten mit Raster</h2><div id="cards"></div>
 <script>const DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${js}</script></body></html>`
 }
 
 /** The live preview: the same drawing, with hover, theme and zoom. Open out/preview.html in a browser. */
 function preview(data) {
   const css = ['page.css', 'preview.css'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
-  const js = ['page.js', 'preview.js'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
+  const js = ['space.js', 'page.js', 'preview.js'].map(name => readFileSync(join(HERE, name), 'utf8')).join('\n')
   return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>shipline Vorschau</title><style>${css}</style></head>
 <body class="preview"><header id="bar"><strong>shipline · Vorschau</strong><span class="seg"><button data-theme="dark">Dunkel</button><button data-theme="light">Hell</button></span><span class="seg"><button data-zoom="1">100 %</button><button data-zoom="1.2">120 %</button></span><input id="filter" placeholder="Fälle filtern, z. B. Ticket|PR" aria-label="Fälle filtern"></header>
-<main id="stage"><div id="focus" hidden></div><div id="bands"></div><div id="cards" hidden></div></main>
+<main id="stage"><div id="focus" hidden></div><div id="bands"></div><div id="others"></div><div id="cards" hidden></div></main>
 <script>const DATA = ${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${js}</script></body></html>`
 }
 
@@ -133,9 +137,10 @@ async function inBrowser(file, work) {
       })
     await send('Page.enable')
     await send('Emulation.setDeviceMetricsOverride', { width: 1400, height: 900, deviceScaleFactor: 2, mobile: false })
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: THEME }] })
     await send('Page.navigate', { url: pathToFileURL(file).href })
     await wait(800)
+    await send('Runtime.evaluate', { expression: `document.documentElement.dataset.theme = '${THEME}'` })
     const evaluate = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result.value
     const shot = async (selector, name) => {
       const rect = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height } })()`)
@@ -160,6 +165,21 @@ async function inBrowser(file, work) {
   }
 }
 
+/** In the terminal a distance is a number of cells; a fraction is rounded by chance. */
+function cells(one) {
+  const out = []
+  const walk = node => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (node === null || typeof node !== 'object') return
+    for (const [key, value] of Object.entries(node.props ?? {})) {
+      if (/^(gap|columnGap|rowGap|margin|padding)/.test(key) && !Number.isInteger(value)) out.push({ case: `${one.name}, ${one.label}`, width: one.bodyColumns, rule: 'Terminal: ganze Zellen', seen: `${key} ${value}` })
+    }
+    walk(node.children ?? [])
+  }
+  walk(one.tree)
+  return out
+}
+
 async function main() {
   mkdirSync(OUT, { recursive: true })
   const data = draw()
@@ -167,11 +187,14 @@ async function main() {
   const file = join(OUT, 'index.html')
   writeFileSync(file, page(data))
   writeFileSync(join(OUT, 'preview.html'), preview(data))
+  let table = []
   const findings = await inBrowser(file, async ({ evaluate, shot }) => {
     // Widths depend on the font: measure only once it is loaded.
     const found = await evaluate('document.fonts.ready.then(() => check())')
     await shot('#bands', 'bands.png')
+    await shot('#others', 'others.png')
     await shot('#cards', 'cards.png')
+    table = await evaluate('gaps')
     const focus = process.env.RASTER_FOCUS ?? ''
     if (focus !== '' && (await evaluate(`focus(${JSON.stringify(focus)}, false)`)) > 0) {
       await shot('#focus', 'focus.png')
@@ -180,10 +203,21 @@ async function main() {
     }
     return found
   })
+  // Terminal: whole cells only, read from the tree.
+  for (const one of data.filter(one => one.surface === 'terminal' && one.tree !== null)) findings.push(...cells(one))
+  const counts = new Map()
+  for (const one of table) {
+    const key = `${one.surface === 'vscode' ? 'VS Code' : 'Desktop'}, ${one.axis === 'down' ? 'untereinander' : 'nebeneinander'}`
+    if (one.kind === 'loose') continue
+    const row = counts.get(key) ?? new Map()
+    row.set(one.px, (row.get(one.px) ?? 0) + 1)
+    counts.set(key, row)
+  }
+  const measured = [...counts].map(([key, row]) => `${key}: ${[...row].sort((a, b) => a[0] - b[0]).map(([px, times]) => `${px} px (${times}×)`).join(', ')}`)
   const lines = findings.map(f => `${f.case} (${f.width} Spalten)${f.anchor ? `, Karte ${f.anchor.replace(/-card$/, '')}` : ''}: ${f.rule}. Gemessen: ${f.seen}`)
   const unique = [...new Set(lines)]
   const summary = `${data.length} Bänder aus ${new Set(data.map(d => d.name)).size} Fällen geprüft, ${unique.length} Befunde.`
-  writeFileSync(join(OUT, 'report.txt'), [summary, ...unique].join('\n') + '\n')
+  writeFileSync(join(OUT, 'report.txt'), [summary, '', 'Gemessene Abstände', ...measured, '', ...unique].join('\n') + '\n')
   console.log(summary)
   for (const line of unique) console.log(`- ${line}`)
   console.log(`Bilder: ${join(OUT, 'bands.png')}, ${join(OUT, 'cards.png')}`)

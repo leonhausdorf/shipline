@@ -24,7 +24,7 @@ function fingerprint() {
       .map(String)
       .filter(name => /\.tsx?$/.test(name) && !name.endsWith('.test.ts'))
       .map(name => join(ROOT, 'hooks', name)),
-    ...['cases.ts', 'page.js', 'page.css', 'run.mjs'].map(name => join(HERE, name)),
+    ...['cases.ts', 'page.js', 'space.js', 'page.css', 'run.mjs'].map(name => join(HERE, name)),
   ].sort()
   for (const file of files) {
     hash.update(file.slice(ROOT.length))

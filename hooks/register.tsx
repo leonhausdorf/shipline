@@ -11,7 +11,7 @@ import type { ElementTable, EngineInterface, Register, RenderChildren, RenderSur
 import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress, PullRequest } from '../types'
 import { viewOf } from './layout'
 import type { Parts, Tone, View, ViewStep } from './layout'
-import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, THREADS_PATH, TONE_FILL, avatarSvg, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
+import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, THREADS_PATH, TONE_FILL, avatarSvg, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon, columnIcon, STEP_ICON_WIDTH } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
 import { drawRow, drawRows } from './rows'
@@ -80,6 +80,7 @@ import {
   ticketUrl,
   touchesPr,
 } from './track'
+import { across, spacing, tall } from './space'
 import { themed } from './theme'
 import { drawBand, drawIssues, drawOverview } from './vscode'
 import type { Mark } from './vscode'
@@ -125,9 +126,8 @@ const LEGEND = 'shipline-icons'
 const OVERVIEW = 'shipline-overview'
 /** In VS Code: my tickets beside the chat. */
 const ISSUES = 'shipline-issues'
-const TITLE_SPACER = '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="1"></svg>'
-/** Half a px as app spacing: horizontally in columns (7.5 px), vertically in half lines (10 px). */
-const HALF_PX = { x: 0.067, y: 0.05 }
+/** Half a px as app spacing. */
+const HALF_PX = { x: across(0.5), y: 0.05 }
 const CLEAR = '#00000000'
 /** Fill of a lit hover area, readable on both themes. */
 const HOVER_FILL = '#8b949e2e'
@@ -135,13 +135,13 @@ const HOVER_FILL = '#8b949e2e'
 const BADGE_FRAME = { borderStyle: 'single', borderColor: CLEAR, paddingY: 0, marginY: -0.1 }
 /** Stretches a box to the height of the band without making it larger. Only for inner boxes; on the outside the app does not compensate the negative spacing. This way all cards sit 8 px above the band. */
 const REACH = { paddingY: 1, marginY: -1 }
-const CARD_WIDTH = 288
 /**
- * The ticket preview fills the widest card the app allows (SHIP-33): the app caps a card at 360 px with 14 px padding
- * on either side, 332 px inside. A width in `ch` would miss that by the font (44 ch are 334 px in Segoe UI), so the
- * preview takes the full card and the app's cap sets it; the width of the other cards is its floor.
+ * Every card fills the widest one the app allows: 360 px with 14 px padding on either side, 332 px inside. Image widths
+ * are px in every font, a width in `ch` is not (288 px came out as 339 px on macOS), so an invisible image holds the card open.
  */
-const PREVIEW_WIDTH = { width: '100%', minWidth: CARD_WIDTH / 7.5 } as const
+const CARD_WIDTH = 332
+const CARD_EDGE = CARD_WIDTH + 2 * 14
+const clear = (width: number): string => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="1"></svg>`
 /** Fill behind inline code, readable on both themes. */
 const CODE_FILL = '#8b949e26'
 /**
@@ -149,10 +149,6 @@ const CODE_FILL = '#8b949e26'
  * box edges to device pixels, an image of 1 px lands between two at 120 % zoom and looks twice as thick.
  */
 const LINE_FILL = '#8b949e29'
-/** Side padding the app gives a card (14 px): the lines reach into it and run from edge to edge. */
-const CARD_PAD_X = 14 / 7.5
-/** A Box height in px. The app counts spacing in half lines (10 px) but a height in whole lines (`lh`, 20 px). */
-const tall = (px: number): number => px / 20
 const footIcon = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#8b949e" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
 const COMMIT_ICON = footIcon('<circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/>')
@@ -171,9 +167,6 @@ const hostIcon = (host: string): string => (host === 'GitHub' ? GITHUB_ICON : ho
 const COPIED_ICON = footIcon('<path d="m3.4 8.4 3 3 6.2-6.6" stroke="#3fb950" stroke-width="1.6"/>')
 /** The words in the <title> of an icon, for its alt text. */
 const titleOf = (source: string): string => source.match(/<title>([^<]*)<\/title>/)?.[1] ?? ''
-/** Gaps in app columns (7.5 px). */
-const GAP_6PX = 6 / 7.5
-const GAP_12PX = 12 / 7.5
 const cardLine = (body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="20" viewBox="-1 -3 24 20" fill="none" stroke="#8b949e" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`
 const CLICK_ICON = cardLine('<path d="m5.6 5.6 6.2 2.4-2.7 1.1L8 11.8zM3.9 1.3l.5 1.6M1.3 3.9l1.6.5M2 8.1l1.2-1.1M8.1 2 7 3.2"/>')
@@ -183,7 +176,6 @@ const PLAN_ICON = {
   active: cardLine('<circle cx="7" cy="7" r="5.3" stroke="#e2b203"/><path d="M7 3.8a3.2 3.2 0 0 1 0 6.4z" fill="#e2b203" stroke="none"/>'),
   pending: cardLine('<circle cx="7" cy="7" r="5.3"/>'),
 }
-const LINE_SPACER = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>'
 /** Names under which the claude.ai connection to Linear can run. */
 const SERVER_NAMES = ['claude.ai Linear', 'Linear', 'linear']
 
@@ -1278,6 +1270,7 @@ export const register: Register = (on, options) => {
     }
     const ui = $.ui.resolve(e)
     const { Box, Text, Button, Link } = ui
+    const gap = spacing(e.surface)
     const actionText = action === null ? null : <Text bold color={TONE[action.tone]}>{action.label}</Text>
     const actionNode =
       action === null ? null : action.prompt === '' ? (
@@ -1301,15 +1294,14 @@ export const register: Register = (on, options) => {
           {children}
         </Box>
       )
-      // Fixed grid of all cards: 24 px icon column, next to it text at 264 px, rows of 20 px.
-      // Spacing per level, the rhythm of the ticket preview: 6 px heading to text and between list items, 25 px between
-      // sections with a line in the middle (SHIP-28).
+      // Fixed grid of all cards: 24 px icon column, next to it the text, rows of 20 px. Distances from the one scale
+      // (space.ts): tight from heading to text and between list items, a line with `group` above and below.
       const row = (icon: string, alt: string, children: RenderChildren): RenderChildren => (
         <Box flexDirection="row" alignItems="flex-start">
           <Box flexShrink={0}>
             <Svg source={themed(icon)} alt={alt} width={24} height={20} />
           </Box>
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} rowGap={0.6}>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} rowGap={gap.down.tight}>
             {children}
           </Box>
         </Box>
@@ -1317,7 +1309,7 @@ export const register: Register = (on, options) => {
       const planList = (items: Card['plan']): RenderChildren => {
         const { rows, before, after } = planRows(items ?? [])
         return (
-          <Box flexDirection="column" rowGap={0.6}>
+          <Box flexDirection="column" rowGap={gap.down.tight}>
             {[
           before === 0 ? null : row(PLAN_ICON.done, t().card.item.done, <Text dimColor>{t().card.more(before)}</Text>),
           ...rows.map(item =>
@@ -1328,9 +1320,8 @@ export const register: Register = (on, options) => {
           </Box>
         )
       }
-      // Ticket preview in the compact style of Linear: groups 16 px apart, small type for everything
-      // that is not the title, every gap inside a group and between chips 6 px. Its own grid, checked by dev/raster. No key on these
-      // boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
+      // Ticket preview in the compact style of Linear: small type for everything that is not the title. No key on
+      // these boxes: the app counts keyed boxes to reopen cards after a redraw (see SHIFT).
       // A logo that opens its page. Pointed at, the logo gives its place to an arrow, so the place says where at rest
       // and that a click opens it while pointed at; logo and arrow sit on a quiet rounded fill like the ticket area in
       // the band, and padding and negative margin of the same size keep the layout as it is.
@@ -1340,8 +1331,8 @@ export const register: Register = (on, options) => {
       // it is on top. The app underlines a link on hover, but not what is drawn as an inline block in it: wrap "clip"
       // makes the Text one, so only the area lights.
       const iconLink = (icon: string, href: string, alt: string, scope: string): RenderChildren => (
-        <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={4 / 7.5} marginX={-4 / 7.5} hover={{ scope, backgroundColor: HOVER_FILL }}>
-          <Box width={16 / 7.5} height={tall(16)} overflow="hidden" flexDirection="column">
+        <Box flexDirection="row" alignItems="center" {...BADGE_FRAME} paddingX={across(4)} marginX={-across(5)} hover={{ scope, backgroundColor: HOVER_FILL }}>
+          <Box height={tall(16)} overflow="hidden" flexDirection="column">
             <Box display="none" flexShrink={0} hover={{ display: 'flex', scope }}>
               <Svg source={themed(OPEN_ARROW)} alt="" width={16} height={16} />
             </Box>
@@ -1349,7 +1340,7 @@ export const register: Register = (on, options) => {
               <Svg source={themed(icon)} alt={alt} width={16} height={16} />
             </Box>
           </Box>
-          <Box marginLeft={-16 / 7.5} width={16 / 7.5} height={tall(16)} overflow="hidden">
+          <Box position="absolute" top={0} left={0} width="100%" height={tall(16)} overflow="hidden">
             <Link href={href}>
               <Text size="caption" wrap="clip" color={CLEAR}>
                 {'\u2007\u2007\u2007\u2007'}
@@ -1358,60 +1349,73 @@ export const register: Register = (on, options) => {
           </Box>
         </Box>
       )
-      /** Divider of every card; `around` is the room above and below it, in app lines (10 px). */
-      const divider = (around = 0): RenderChildren => <Box height={tall(1)} marginX={-CARD_PAD_X} marginY={around} backgroundColor={LINE_FILL} />
-      // Inline code in the monospaced face on a quiet fill, at the size of the text around it; thin spaces keep the
-      // fill off the letters.
+      // Divider of every card, from edge to edge. An invisible image as wide as the whole card gives the line its length;
+      // centered, it reaches over the card's padding by the same 14 px on both sides, whatever the font.
+      const divider = (): RenderChildren => (
+        <Box flexDirection="row" justifyContent="center" marginY={gap.down.group}>
+          <Box flexShrink={0} height={tall(1)} overflow="hidden" backgroundColor={LINE_FILL}>
+            <Svg source={clear(CARD_EDGE)} alt="" width={CARD_EDGE} height={1} />
+          </Box>
+        </Box>
+      )
+      const cardFrame = (children: RenderChildren): RenderChildren => (
+        <Box flexDirection="column" flexShrink={1} minWidth={0}>
+          <Box height={0} overflow="hidden">
+            <Svg source={clear(CARD_WIDTH)} alt="" width={CARD_WIDTH} height={1} />
+          </Box>
+          {children}
+        </Box>
+      )
+      // Inline code in the monospaced face on a quiet fill, at the size of the text around it; narrow spaces that do
+      // not break keep the fill off the letters and on their line.
       const runs = (text: string): RenderChildren =>
         codeRuns(text).map((run, index) =>
           run.code ? (
             <Text key={`code-${index}`} mono backgroundColor={CODE_FILL}>
-              {`\u2009${run.text}\u2009`}
+              {`\u202f${run.text}\u202f`}
             </Text>
           ) : (
             run.text
           ),
         )
-      const previewBody = (p: Preview): RenderChildren => (
-        // Rhythm: head, title and chips 12 px apart; description, comment and footer 16 px (a little more, they
-        // are another kind of content); a fine line above comment and footer, 12 px down to what it opens.
-        <Box flexDirection="column" {...PREVIEW_WIDTH} rowGap={1.2}>
-          <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
-            <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+      const previewBody = (p: Preview): RenderChildren => cardFrame([
+          // Head, title and chips say what the ticket is: one group. The description stands apart, comment and footer
+          // follow after a line like every section of a card.
+          <Box flexDirection="column" rowGap={gap.down.near}>
+          <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={gap.across.apart}>
+            <Box flexDirection="row" alignItems="center" columnGap={gap.across.near}>
               {/* No isInteractive for a tooltip: an interactive Svg takes the pointer from the card and can close it. */}
               {p.head.priority === '' ? null : <Svg source={themed(p.head.priority)} alt={titleOf(p.head.priority)} width={16} height={16} />}
               <Text size="footnote" weight="medium">{p.head.id}</Text>
             </Box>
             <Svg source={themed(p.head.status.source)} alt={p.head.status.alt} width={p.head.status.width} height={17} />
           </Box>
-          <Text size="heading" weight="semibold">{p.title}</Text>
-          <Box flexDirection="row" flexWrap="wrap" columnGap={GAP_6PX} rowGap={0.6}>
+          <Text {...gap.title}>{p.title}</Text>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.near} rowGap={gap.down.near}>
             {p.chips.map((chip, index) => <Svg key={`chip-${index}`} source={themed(chip.source)} alt={chip.alt} width={chip.width} height={CHIP_HEIGHT} />)}
           </Box>
-          {p.description === '' ? null : (
-            <Box marginTop={0.4}>
+          </Box>,
+          p.description === '' ? null : (
+            <Box marginTop={gap.down.apart}>
               <Text size="body" dimColor>{runs(p.description)}</Text>
             </Box>
-          )}
-          {p.comment === null ? null : (
-            <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              {divider()}
-              <Box flexDirection="column" rowGap={0.6}>
-                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX}>
+          ),
+          ...(p.comment === null ? [] : [
+              divider(),
+              <Box flexDirection="column" rowGap={gap.down.tight}>
+                <Box flexDirection="row" alignItems="center" columnGap={gap.across.near}>
                   <Svg source={p.comment.avatar} alt="" width={16} height={16} />
                   <Text size="footnote" weight="semibold">{p.comment.author}</Text>
                   <Text size="footnote" dimColor>{p.comment.when}</Text>
                 </Box>
                 <Text size="body" dimColor>{runs(p.comment.text)}</Text>
-              </Box>
-            </Box>
-          )}
-          {commit === null && p.url === '' ? null : (
-            <Box flexDirection="column" rowGap={1.2} marginTop={0.4}>
-              {divider()}
-              <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
+              </Box>,
+          ]),
+          ...(commit === null && p.url === '' ? [] : [
+              divider(),
+              <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={gap.across.apart}>
                 {/* The commit on the left; pointing at it shows the copy button right next to the hash. */}
-                <Box flexDirection="row" alignItems="center" columnGap={GAP_6PX} hover={{ scope: COMMIT_SCOPE }}>
+                <Box flexDirection="row" alignItems="center" columnGap={gap.across.near} hover={{ scope: COMMIT_SCOPE }}>
                   {commit === null ? null : <Svg source={themed(COMMIT_ICON)} alt="Commit" width={16} height={16} />}
                   {commit === null ? null : <Text size="footnote" dimColor>{commit.short}</Text>}
                   {/* In the app the hidden button keeps its height (about 40 px): a 16 px clip keeps the row at 16. */}
@@ -1426,20 +1430,18 @@ export const register: Register = (on, options) => {
                   )}
                 </Box>
                 {/* Where it opens on the right: the host of the commit, then the ticket in Linear. */}
-                <Box flexDirection="row" alignItems="center" columnGap={GAP_12PX}>
+                <Box flexDirection="row" alignItems="center" columnGap={gap.across.apart}>
                   {commit === null || commit.url === null || commit.host === null ? null : iconLink(hostIcon(commit.host), commit.url, t().card.openOn(commit.host), 'shipline-host')}
                   {p.url === '' ? null : iconLink(p.host === 'Linear' ? LINEAR_ICON : REPO_ICON, p.url, t().card.openOn(p.host), 'shipline-linear')}
                 </Box>
-              </Box>
-            </Box>
-          )}
-        </Box>
-      )
+              </Box>,
+          ]),
+      ])
       const cardBody = (card: Card): RenderChildren => {
         const parts = [
           ...card.sections.map(part =>
             row(part.icon, '', [
-              <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+              <Box flexDirection="row" justifyContent="space-between" columnGap={gap.across.apart}>
                 <Text bold>{part.title}</Text>
                 <Box flexShrink={0}>
                   <Text dimColor>{part.tag}</Text>
@@ -1452,11 +1454,7 @@ export const register: Register = (on, options) => {
           card.click === undefined ? null : row(CLICK_ICON, t().card.click, [<Text>{card.click.text}</Text>, card.click.detail === undefined ? null : <Text dimColor>{card.click.detail}</Text>]),
           card.link === undefined ? null : row(LINK_ICON, '', <Link href={card.link.href}><Text>{card.link.label}</Text></Link>),
         ].filter(part => part !== null)
-        return (
-          <Box flexDirection="column" width={CARD_WIDTH / 7.5}>
-            {parts.flatMap((part, index) => (index === 0 ? [part] : [divider(1.2), part]))}
-          </Box>
-        )
+        return cardFrame(parts.flatMap((part, index) => (index === 0 ? [part] : [divider(), part])))
       }
       // A badge is 22 px high, the band's line 20 px: its anchor gives 1 px back above and below, so the band stays
       // 40 px high whether a badge shows or not (SHIP-30).
@@ -1469,10 +1467,10 @@ export const register: Register = (on, options) => {
       /** A badge that is a button: a click puts `prompt` into the prompt. */
       const pressBadge = (key: string, one: Drawn, prompt: string, body: RenderChildren): RenderChildren[] => [
         // One px higher keeps the button in line with the other badges.
-        <Svg key={`${key}-line`} source={LINE_SPACER} alt="" width={1} height={1} />,
+        <Svg key={`${key}-line`} source={clear(1)} alt="" width={1} height={1} />,
         withCard(
           key,
-          <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x} paddingY={HALF_PX.y}>
+          <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} marginX={-across(1.5)} paddingX={HALF_PX.x} paddingY={HALF_PX.y}>
             <Svg source={themed(pressable(one).source)} alt="" width={one.width} height={PRESS_HEIGHT} />
             {/* The button lies transparent over the badge, filled with spaces across the full width. That way its fill fades in smoothly. */}
             <Box position="absolute" top={0} left={0}>
@@ -1524,7 +1522,7 @@ export const register: Register = (on, options) => {
           : withCard(
               'ticket',
               // One hover area for priority, number and status: it lights as a whole and opens the preview.
-              <Box key="ticket-row" flexDirection="row" alignItems="center" columnGap={1} {...BADGE_FRAME} paddingX={0.4} marginX={-0.4} hover={{ backgroundColor: HOVER_FILL }}>
+              <Box key="ticket-row" flexDirection="row" alignItems="center" columnGap={gap.across.near} {...BADGE_FRAME} paddingX={across(3)} marginX={-across(4)} hover={{ backgroundColor: HOVER_FILL }}>
                 {fit.hasPriority ? draw(small(priority, `${t().card.priority}: ${t().card.priorities[issue.priority] ?? ''}`), 'priority-icon', 16) : null}
                 {url === undefined ? id : <Link href={url}>{id}</Link>}
                 {/* The icon always keeps its size; the steps only appear next to it when there are any. */}
@@ -1550,18 +1548,18 @@ export const register: Register = (on, options) => {
       // so the box around it clips it to the badge shape (BADGE_FRAME).
       const titleNode =
         shownTitle === null ? null : current.ticket === null && pr !== null && prTitle !== '' ? (
-          <Box key="title" flexDirection="row" paddingLeft={hasLead ? 1 : 0} paddingRight={1} flexShrink={0}>
+          <Box key="title" flexDirection="row" marginLeft={hasLead ? gap.across.near : 0} flexShrink={0}>
             {withCard('title-link', <Link href={pr.url}><Text bold>{shownTitle}</Text></Link>, cardBody(prTitleCard(pr.number, prTitle, pr.state)))}
           </Box>
         ) : (
           <Box key="title" flexDirection="row" alignItems="center" flexShrink={0}>
-            {/* Four px of space so the hover fill does not touch icon and badges. A full column would be too much. */}
-            {hasLead ? <Svg key="title-start" source={TITLE_SPACER} alt="" width={4} height={1} /> : null}
+            {/* 4 px to the hover fill and 4 px in it: 8 px from the badge to the word, and the fill touches nothing. */}
+            {hasLead ? <Svg key="title-start" source={clear(4)} alt="" width={4} height={1} /> : null}
             {(() => {
               const titleAnchor = (
                 <Box overflow="hidden" flexShrink={0} {...BADGE_FRAME} paddingX={HALF_PX.x}>
                   <Box overflow="hidden">
-                    <Box marginX={-0.4}>
+                    <Box marginX={-across(3.5)}>
                       <Button key="ticket-open" label={shownTitle} plain onPress={() => openPanel($)}>
                         <Text bold wrap="truncate">{shownTitle}</Text>
                       </Button>
@@ -1581,10 +1579,11 @@ export const register: Register = (on, options) => {
               }
               return withCard('title', titleAnchor, issue !== null ? previewBody(ticketPreview(issue, latest, Date.now())) : cardBody(titleCard(current.ticket, null)))
             })()}
-            <Svg key="title-end" source={TITLE_SPACER} alt="" width={4} height={1} />
+            <Svg key="title-end" source={clear(4)} alt="" width={4} height={1} />
           </Box>
         )
 
+      const isTitleLink = shownTitle !== null && current.ticket === null && pr !== null && prTitle !== ''
       return (
         // The outermost box sets the height of the band: no REACH here, and no overflow that would clip the stretched anchors.
         <Box flexDirection="row" flexWrap="nowrap" alignItems="center" width="100%">
@@ -1592,9 +1591,9 @@ export const register: Register = (on, options) => {
           {!hasLead && titleNode === null ? null : (
             // The clip reaches 4 px into the band's padding on the left, so the hover fill of the ticket area keeps its
             // rounded left edge; padding of the same size keeps the content where it is.
-            <Box key="ticket" flexDirection="row" alignItems="center" flexShrink={1} minWidth={0} overflow="hidden" {...REACH} paddingLeft={4 / 7.5} marginLeft={-4 / 7.5}>
+            <Box key="ticket" flexDirection="row" alignItems="center" flexShrink={1} minWidth={0} overflow="hidden" {...REACH} paddingLeft={across(4)} marginLeft={-across(4)}>
               {hasLead ? (
-                <Box key="lead" flexDirection="row" alignItems="center" columnGap={1} flexShrink={0}>
+                <Box key="lead" flexDirection="row" alignItems="center" columnGap={gap.across.near} flexShrink={0}>
                   {leadItems}
                 </Box>
               ) : null}
@@ -1602,13 +1601,13 @@ export const register: Register = (on, options) => {
             </Box>
           )}
           {fit.badges === 0 ? null : (
-            <Box key="badges" flexDirection="row" alignItems="center" columnGap={1} flexShrink={0} paddingLeft={hasLead && titleNode === null ? 1 : 0}>
+            <Box key="badges" flexDirection="row" alignItems="center" columnGap={gap.across.near} flexShrink={0} marginLeft={(hasLead && titleNode === null) || isTitleLink ? gap.across.near : 0}>
               {badges.slice(0, fit.badges).map((badge, index) => withCard(`badge-${index}`, draw(badge.one, `badge-${index}`, BADGE_HEIGHT), cardBody(badge.card), BADGE_HEIGHT))}
             </Box>
           )}
-          <Box key="spacer" flexGrow={1} minWidth={2} />
+          <Box key="spacer" flexGrow={1} marginLeft={gap.across.apart} />
           {shortcut === null || chain === null ? null : (
-            <Box key="chain" flexDirection="column" alignItems="flex-end" flexShrink={0} marginRight={8 / 7.5}>
+            <Box key="chain" flexDirection="column" alignItems="flex-end" flexShrink={0} marginRight={gap.across.near}>
               {pressBadge('chain', shortcut, chain.prompt, cardBody(chainCard(chain)))}
             </Box>
           )}
@@ -1684,16 +1683,16 @@ export const register: Register = (on, options) => {
       </Text>
     )
     return (
-      <Box flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={2} width="100%" overflow="hidden">
+      <Box flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={gap.across.apart} width="100%" overflow="hidden">
         {!fit.hasTicket ? null : (
-          <Box key="ticket" flexDirection="row" columnGap={1} flexShrink={0}>
+          <Box key="ticket" flexDirection="row" columnGap={gap.across.near} flexShrink={0}>
             {url === undefined ? ticketLabel : <Link href={url}>{ticketLabel}</Link>}
             {fit.title === 0 || issue === null ? null : <Button key="ticket-open" label={cut(issue.title, fit.title)} plain onPress={() => openPanel($)} />}
             {fit.details.length === 0 ? null : <Text dimColor>{fit.details.join(' · ')}</Text>}
           </Box>
         )}
         {fit.steps === 'none' ? null : (
-          <Box key="steps" flexDirection="row" columnGap={1} flexShrink={1} overflow="hidden">
+          <Box key="steps" flexDirection="row" columnGap={gap.across.near} flexShrink={1} overflow="hidden">
             {view.steps.flatMap((step, index): RenderChildren[] => {
               const mark = glyph(step)
               return [
@@ -1729,6 +1728,7 @@ export const register: Register = (on, options) => {
         ticket: current.ticket !== null || parts.tickets ? noTicketCard(current.ticket) : null,
         marks: [...tasks, ...git, ...deploys, ...own],
         commit,
+        gap: spacing(e.surface),
         isCopied: commit !== null && copied !== null && copied.sha === commit.sha && Date.now() - copied.at < COPIED_MS,
       },
       {
@@ -1746,7 +1746,7 @@ export const register: Register = (on, options) => {
     const { ticket } = await readProgress($)
     return drawIssues(
       $.ui.resolve(e),
-      { ...list, active: ticket, linkOf: id => ticketUrl(id) },
+      { ...list, active: ticket, linkOf: id => ticketUrl(id), gap: spacing(e.surface) },
       { take: row => take($, row), search: query => loadIssues($, query.trim()), reload: () => loadIssues($, list.query) },
     )
   })
@@ -1756,10 +1756,11 @@ export const register: Register = (on, options) => {
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
     const Picture = pictureOf(ui, e.surface)
+    const gap = spacing(e.surface)
     const line = (item: FlowItem, text: string): RenderChildren => {
       const icon = stepIcon(item)
       return (
-        <Box key={`${item.icon}-${text}`} flexDirection="row" alignItems="center" columnGap={1}>
+        <Box key={`${item.icon}-${text}`} flexDirection="row" alignItems="center" columnGap={gap.across.near}>
           {Picture === null ? null : <Picture source={themed(icon.source)} alt={icon.alt} width={icon.width} height={BADGE_HEIGHT} />}
           <Text>{text}</Text>
         </Box>
@@ -1782,14 +1783,14 @@ export const register: Register = (on, options) => {
       ['chain', 'next', say.chain],
     ]
     return (
-      <Box flexDirection="column" rowGap={1}>
-        <Box key="marks" flexDirection="column">
-          <Text bold>{say.marks}</Text>
+      <Box flexDirection="column" rowGap={gap.down.section}>
+        <Box key="marks" flexDirection="column" rowGap={gap.down.tight}>
+          <Text bold dimColor>{say.marks}</Text>
           {marks.map(([mark, tone, text]) => line({ icon: mark === 'waiting' ? 'ask' : 'test', word: '', tone, hint: text, mark }, text))}
         </Box>
         {ACT_GROUPS.map(([title, kinds]) => (
-          <Box key={title} flexDirection="column">
-            <Text bold>{t().actGroups[title]}</Text>
+          <Box key={title} flexDirection="column" rowGap={gap.down.tight}>
+            <Text bold dimColor>{t().actGroups[title]}</Text>
             {kinds.map(kind => {
               const { mode } = ACTS[kind]
               const { running, done } = wordsOf(kind)
@@ -1798,13 +1799,13 @@ export const register: Register = (on, options) => {
             })}
           </Box>
         ))}
-        <Box key="states" flexDirection="column">
-          <Text bold>{say.states}</Text>
+        <Box key="states" flexDirection="column" rowGap={gap.down.entry}>
+          <Text bold dimColor>{say.states}</Text>
           {states.map(state => (
-            <Box key={state} flexDirection="row" alignItems="flex-start" columnGap={1}>
+            <Box key={state} flexDirection="row" alignItems="flex-start" columnGap={gap.across.near}>
               {Picture === null ? null : (
                 <Box flexShrink={0}>
-                  <Picture source={themed(prIcon(state))} alt="" width={16} height={16} />
+                  <Picture source={themed(columnIcon(prIcon(state)))} alt="" width={STEP_ICON_WIDTH} height={20} />
                 </Box>
               )}
               <Box flexDirection="column" flexShrink={1}>
@@ -1814,8 +1815,8 @@ export const register: Register = (on, options) => {
             </Box>
           ))}
         </Box>
-        <Box key="ends" flexDirection="column">
-          <Text bold>{say.other}</Text>
+        <Box key="ends" flexDirection="column" rowGap={gap.down.tight}>
+          <Text bold dimColor>{say.other}</Text>
           {ends.map(([icon, tone, text]) => line({ icon, word: '', tone, hint: text }, text))}
         </Box>
       </Box>
@@ -1858,6 +1859,7 @@ export const register: Register = (on, options) => {
     const ui = $.ui.resolve(e)
     const { Box, Text, Button, Link, Input, Select, Markdown } = ui
     const Picture = pictureOf(ui, e.surface)
+    const gap = spacing(e.surface)
     const rowUi = { Box, Text, Button, Link, ...(Picture === null ? {} : { Svg: Picture }) }
     const panel = await read($, panelAtom)
     const latest = await read($, latestAtom)
@@ -1877,14 +1879,14 @@ export const register: Register = (on, options) => {
       ) : null
 
     const picture = (one: Drawn, height: number): RenderChildren => (Picture === null ? null : <Picture source={themed(one.source)} alt={one.alt} width={one.width} height={height} />)
-    const rows = (prefix: string): RowsModel => ({ active: progressNow.ticket, linkOf: id => ticketUrl(id), label: say.use, prefix })
+    const rows = (prefix: string): RowsModel => ({ active: progressNow.ticket, linkOf: id => ticketUrl(id), label: say.use, prefix, gap })
 
     const others = progressNow.tickets.filter(id => id !== progressNow.ticket && isLinearTicket(id))
 
     if (panel.mode === 'pick') {
       return (
-        <Box flexDirection="column" rowGap={1}>
-          <Text bold>{panel.query === '' ? say.mine : say.results(panel.query)}</Text>
+        <Box flexDirection="column" rowGap={gap.down.section}>
+          <Text {...gap.title}>{panel.query === '' ? say.mine : say.results(panel.query)}</Text>
           <Input key="search" label={say.search} placeholder={say.searchHint} submitLabel={say.searchSubmit} onSubmit={value => { void loadRows($, value.trim()) }} />
           {message}
           {panel.busy === null && panel.error === null && panel.rows?.length === 0 ? (
@@ -1892,9 +1894,9 @@ export const register: Register = (on, options) => {
           ) : null}
           {panel.busy === null ? drawRows(rowUi, panel.rows ?? [], rows('pick'), item => pick($, item.id)) : null}
           {others.length === 0 ? null : (
-            <Box flexDirection="column">
-              <Text bold>{say.mentioned}</Text>
-              <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+            <Box flexDirection="column" rowGap={gap.down.tight}>
+              <Text bold dimColor>{say.mentioned}</Text>
+              <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.near} rowGap={gap.down.near}>
                 {others.map(id => (
                   <Button key={`session-${id}`} label={id} plain onPress={() => pick($, id)} />
                 ))}
@@ -1910,10 +1912,10 @@ export const register: Register = (on, options) => {
 
     if (issue === null) {
       return (
-        <Box flexDirection="column" rowGap={1}>
-          <Text bold>{progressNow.ticket ?? say.none}</Text>
+        <Box flexDirection="column" rowGap={gap.down.section}>
+          <Text {...gap.title}>{progressNow.ticket ?? say.none}</Text>
           {message}
-          <Box flexDirection="row" columnGap={1}>
+          <Box flexDirection="row" columnGap={gap.across.near}>
             <Button key="reload" label={say.reload} onPress={() => loadPanel($)} />
             <Button key="choose" label={say.choose} onPress={() => loadRows($, '')} />
           </Box>
@@ -1928,50 +1930,52 @@ export const register: Register = (on, options) => {
     const description = richText(issue.description)
     const isUnfolded = panel.unfolded === issue.id
     return (
-      <Box flexDirection="column" rowGap={1}>
+      <Box flexDirection="column" rowGap={gap.down.section}>
         {/* The head of the hover card: what it is, where it stands, what stops it. */}
-        <Box key="head" flexDirection="column" rowGap={0.4}>
+        <Box key="head" flexDirection="column" rowGap={gap.down.near}>
           {Picture === null ? (
             <Text dimColor>{[issue.id, issue.status, ...(issue.priority === 0 ? [] : [priorities[issue.priority] ?? ''])].join(' · ')}</Text>
           ) : (
-            <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+            <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.near}>
               {preview.head.priority === '' ? null : picture({ source: preview.head.priority, alt: `${t().card.priority}: ${priorities[issue.priority] ?? ''}`, width: 16 }, 16)}
               <Text dimColor>{issue.id}</Text>
               {picture(preview.head.status, 17)}
             </Box>
           )}
-          <Text bold>{issue.title}</Text>
+          <Text {...gap.title}>{issue.title}</Text>
           {Picture === null ? (
             <Text dimColor>{preview.chips.map(chip => chip.alt).join(' · ')}</Text>
           ) : (
-            <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={0.3}>
+            <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.near} rowGap={gap.down.near}>
               {preview.chips.map(chip => picture(chip, CHIP_HEIGHT))}
             </Box>
           )}
-          <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.apart}>
             {issue.url === '' ? null : <Link href={issue.url}>{say.openInLinear(issue.id)}</Link>}
             {progressNow.pr === null ? null : <Link href={progressNow.pr.url}>{say.openPr(progressNow.pr.number)}</Link>}
           </Box>
         </Box>
         {message}
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+        <Box key="actions" flexDirection="row" flexWrap="wrap" columnGap={gap.across.near} rowGap={gap.down.near}>
           <Button key="start" label={say.toPrompt} variant="primary" onPress={() => toPrompt($, startPrompt(issue))} />
           <Button key="choose" label={say.switch} onPress={() => loadRows($, '')} />
           <Button key="reload" label={say.reload} onPress={() => loadPanel($)} />
         </Box>
-        <Box key="description" flexDirection="column" alignItems="flex-start">
-          <Text bold>{say.description}</Text>
+        <Box key="description" flexDirection="column" alignItems="flex-start" rowGap={gap.down.tight}>
+          <Text bold dimColor>{say.description}</Text>
           {description === '' ? <Text dimColor>{say.noDescription}</Text> : <Markdown text={isUnfolded ? cut(description, 8000) : foldText(description, FOLD_AT)} />}
           {foldText(description, FOLD_AT) === description ? null : (
             <Button key="unfold" label={isUnfolded ? say.fold : say.unfold} plain onPress={() => setPanel($, { unfolded: isUnfolded ? null : issue.id })} />
           )}
         </Box>
         {hasDetails && panel.children.length > 0 ? (
-          <Box key="children" flexDirection="column" rowGap={0.6}>
-            <Text bold>{say.children(openChildren.length, panel.children.length)}</Text>
+          <Box key="children" flexDirection="column" rowGap={gap.down.entry}>
+            <Text bold dimColor>{say.children(openChildren.length, panel.children.length)}</Text>
             {openChildren.map(child => drawRow(rowUi, child, rows('child'), item => pick($, item.id)))}
           </Box>
         ) : null}
+        {/* What can be changed here: three fields of one form. */}
+        <Box key="fields" flexDirection="column" rowGap={gap.down.group}>
         <Select
           key={`status-${issue.id}`}
           label={say.status(issue.id)}
@@ -2003,19 +2007,22 @@ export const register: Register = (on, options) => {
           submitLabel={say.commentSubmit}
           onSubmit={value => { void comment($, issue.id, value) }}
         />
+        </Box>
         {hasDetails && panel.comments.length > 0 ? (
-          <Box flexDirection="column" rowGap={1}>
-            <Text bold>{say.comments}</Text>
-            {panel.comments.map(one => (
-              <Box flexDirection="column">
-                <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
-                  {picture({ source: avatarSvg(one.author), alt: '', width: 16 }, 16)}
-                  <Text bold>{one.author}</Text>
-                  <Text dimColor>{shortDate(one.at)}</Text>
+          <Box key="comments" flexDirection="column" rowGap={gap.down.near}>
+            <Text bold dimColor>{say.comments}</Text>
+            <Box flexDirection="column" rowGap={gap.down.apart}>
+              {panel.comments.map(one => (
+                <Box flexDirection="column" rowGap={gap.down.tight}>
+                  <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.near}>
+                    {picture({ source: avatarSvg(one.author), alt: '', width: 16 }, 16)}
+                    <Text bold>{one.author}</Text>
+                    <Text dimColor>{shortDate(one.at)}</Text>
+                  </Box>
+                  <Markdown text={cut(richText(one.body), 1500)} />
                 </Box>
-                <Markdown text={cut(richText(one.body), 1500)} />
-              </Box>
-            ))}
+              ))}
+            </Box>
           </Box>
         ) : null}
       </Box>

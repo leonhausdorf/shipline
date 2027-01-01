@@ -5,6 +5,7 @@ import type { ElementTable, RenderChildren } from 'claude-code'
 import type { IssueRow } from '../types'
 import { t } from './i18n'
 import { priorityIcon, statusIcon } from './icons'
+import type { Spacing } from './space'
 import { themed } from './theme'
 
 type Ui = Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Button' | 'Link'> & Partial<Pick<ElementTable<'vscode'>, 'Svg'>>
@@ -16,6 +17,7 @@ export type RowsModel = {
   /** Word on the button of each row, and the start of its key. */
   label: string
   prefix: string
+  gap: Spacing
 }
 
 const isDone = (row: IssueRow): boolean => ['completed', 'canceled', 'duplicate'].includes(row.statusType)
@@ -29,9 +31,9 @@ export function drawRow(ui: Ui, row: IssueRow, model: RowsModel, take: (row: Iss
   const id = <Text bold={row.id === model.active}>{row.id}</Text>
   const priority = say.priorities[row.priority] ?? ''
   return (
-    <Box key={`row-${row.id}`} flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1}>
+    <Box key={`row-${row.id}`} flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={model.gap.across.near}>
       <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-        <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+        <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={model.gap.across.near}>
           {icon(statusIcon(row), `${say.status}: ${row.status}`)}
           {url === undefined ? id : <Link href={url}>{id}</Link>}
           <Text dimColor>{Svg === undefined && row.priority !== 0 ? `${row.status}, ${priority}` : row.status}</Text>
@@ -57,7 +59,7 @@ export function drawRows(ui: Ui, rows: readonly IssueRow[], model: RowsModel, ta
   ]
   return groups.map(([name, list]) =>
     list.length === 0 ? null : (
-      <Box key={name} flexDirection="column" rowGap={0.6}>
+      <Box key={name} flexDirection="column" rowGap={model.gap.down.entry}>
         <Text bold dimColor>{`${name} (${list.length})`}</Text>
         {list.map(row => drawRow(ui, row, model, take))}
       </Box>

@@ -30,6 +30,8 @@ type Case = {
   blockedBy?: string[]
   children?: [done: number, total: number]
   release?: string
+  /** Draw the windows too. */
+  panes?: boolean
 }
 
 const DAY = 86_400_000
@@ -72,7 +74,7 @@ export const CASES: Case[] = [
     release: '1.4.0',
   },
   { name: 'Ticket fällig, SLA in Gefahr', ticket: 'WEB-42', acts: ['edit'], description: DESCRIPTION, assignee: 'Mara Lindholt', due: 0, sla: 'risk', children: [5, 5] },
-  { name: 'Ticket mit Frist und Release', ticket: 'WEB-42', acts: ['edit'], description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt', due: 3, release: '1.4.0', children: [0, 3] },
+  { name: 'Ticket mit Frist und Release', ticket: 'WEB-42', acts: ['edit'], description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt', due: 3, release: '1.4.0', children: [1, 3], panes: true },
   { name: 'Ticket SLA überschritten', ticket: 'WEB-42', acts: ['edit'], assignee: 'Mara Lindholt', sla: 'breached' },
   { name: 'Ticket mit Plan', ticket: 'WEB-42', acts: ['edit'], plan: 3, description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt' },
   { name: 'Linear nicht erreichbar', ticket: 'WEB-42', acts: ['edit'], linearDown: true },
@@ -101,6 +103,7 @@ export const CASES: Case[] = [
 const WIDTHS = [98, 60]
 for (const one of CASES) {
   test(`raster: ${one.name}`, GERMAN, async ($: any, on: any) => {
+    on('ui.open', () => ({ value: { isPlaced: true } }))
     on('mcp.call', (_: unknown, e: unknown) => {
       if (one.linearDown) {
         return { deny: 'no connected MCP tool' }
@@ -135,6 +138,17 @@ for (const one of CASES) {
           slaBreachesAt: one.sla === 'breached' ? new Date(Date.now() - 600_000).toISOString() : one.sla === 'risk' ? new Date(Date.now() + 7_200_000).toISOString() : null,
           relations: { blockedBy: (one.blockedBy ?? []).map(id => ({ id, title: 'Vorarbeit' })), blocks: [], relatedTo: [], duplicateOf: null },
           releases: one.release === undefined ? [] : [{ name: one.release, version: one.release, stage: { name: 'Planned', type: 'planned' } }],
+        })
+      }
+      const listed = (id: string, title: string, status: string, statusType: string, value: number) => ({ id, title, status, statusType, priority: { value }, team: 'Web' })
+      if (one.panes && call.includes('list_issues')) {
+        return ok({
+          issues: [
+            listed('WEB-42', 'Suche findet Namen mit Akzent', 'In Progress', 'started', 2),
+            listed('WEB-51', 'Login merkt sich das letzte Konto', 'In Review', 'started', 3),
+            listed('WEB-118', 'Export der Trefferliste als CSV mit allen sichtbaren Spalten und der aktuellen Sortierung', 'Todo', 'unstarted', 3),
+            listed('WEB-7', 'Logo im Footer verlinken', 'Backlog', 'backlog', 0),
+          ],
         })
       }
       return ok({ issues: [], statuses: [], comments: [], teams: [] })
@@ -198,17 +212,47 @@ for (const one of CASES) {
       await $.tool.call({ tool: 'mcp__shipline__band', ...one.live })
     }
     await settle()
-    for (const bodyColumns of WIDTHS) {
-      const props = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns, scroll: { offset: 0, bodyRows: 6 }, view: {} }
-      const ui = await $.ui.mount({ plugin: 'shipline', surface: 'desktop', component: 'AbovePrompt', props })
+    const draw = async (label: string, spec: { surface: string; component: string; props: { bodyColumns: number }; requestId?: string }): Promise<void> => {
       let tree: unknown = null
+      const ui = await $.ui.mount({ plugin: 'shipline', ...spec })
       try {
+        await settle()
         tree = await ui.drawn()
       } catch {
         tree = null
       }
-      console.log(`RASTER${JSON.stringify({ name: one.name, bodyColumns, tree })}`)
+      console.log(`RASTER${JSON.stringify({ name: one.name, label, surface: spec.surface, bodyColumns: spec.props.bodyColumns, tree })}`)
       await ui.unmount()
+    }
+    const band = (surface: string, bodyColumns: number) => ({ surface, component: 'AbovePrompt', props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 6, bodyColumns, scroll: { offset: 0, bodyRows: 6 }, view: {} } })
+    const pane = (surface: string, requestId: string) => ({ surface, component: 'Pane', requestId, props: { title: '', isFocused: false, bodyColumns: surface === 'terminal' ? 70 : 50, placement: 'inline', scroll: { offset: 0, bodyRows: 40 }, view: {} } })
+    for (const bodyColumns of WIDTHS) {
+      await draw('Leiste', band('desktop', bodyColumns))
+    }
+    for (const bodyColumns of [110, 60]) {
+      await draw('Leiste', band('vscode', bodyColumns))
+    }
+    await draw('Leiste', band('terminal', 120))
+    await draw('Übersicht', pane('vscode', 'shipline-overview'))
+    if (one.panes) {
+      const press = async (spec: unknown, key: string): Promise<void> => {
+        const ui = await $.ui.mount({ plugin: 'shipline', ...(spec as object) })
+        await ui.press({ key })
+        await settle()
+        await ui.unmount()
+      }
+      await $.command.run({ command: 'ticket', args: '' })
+      await settle()
+      for (const surface of ['desktop', 'vscode', 'terminal']) {
+        await draw('Ticketfenster', pane(surface, 'shipline-ticket'))
+        await draw('Legende', pane(surface, 'shipline-icons'))
+      }
+      await press(pane('desktop', 'shipline-ticket'), 'choose')
+      for (const surface of ['desktop', 'vscode', 'terminal']) {
+        await draw('Ticket wählen', pane(surface, 'shipline-ticket'))
+      }
+      await press(band('vscode', 110), 'issues')
+      await draw('Ticketliste', pane('vscode', 'shipline-issues'))
     }
   })
 }

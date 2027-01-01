@@ -73,36 +73,55 @@ export const pressable = (one: Drawn): Drawn => ({
   source: one.source.replace(`height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${one.width} ${BADGE_HEIGHT}"`, `height="${PRESS_HEIGHT}" viewBox="0 0 ${one.width} ${PRESS_HEIGHT}"`),
 })
 
+/**
+ * Inside every badge, chip and label: 8 px to the edge, 4 px from icon to word. Icons sit on a 12 px grid.
+ * The text gets the width it was measured with (`textLength`), so the room after it is the same in every font:
+ * left to the font, it shrank to 1 px on macOS.
+ */
+const PAD = 8
+const ICON = 12
+const TO_WORD = 4
+const WORD_AT = PAD + ICON + TO_WORD
+/** Between the widths of Segoe UI and the macOS font, so neither is stretched by more than 3 %. */
+const BETWEEN = 1.03
+/** Width of a text and the attribute that holds it there; text with unmeasured characters keeps its own width. */
+function fitted(text: string, table: Record<string, number>, other: number, scale = 1): { width: number; hold: string } {
+  const letters = [...text]
+  const width = Math.round(letters.reduce((sum, ch) => sum + (table[ch] ?? other), 0) * scale * BETWEEN * 10) / 10
+  return { width, hold: letters.length > 1 && letters.every(ch => table[ch] !== undefined) ? ` textLength="${width}" lengthAdjust="spacing"` : '' }
+}
+const word = (text: string): { width: number; hold: string } => fitted(text, CHAR_WIDTH, 7)
+
 /** Badge with icon and text, half a px lower than the box: that is where the middle of the capitals sits (measured). `icon` is drawn on the 12 x 12 grid. */
-export function pillSvg(icon: string, text: string, fill: string, alt: string, at = { icon: 8, text: 25 }, end = 9): Drawn {
-  const textWidth = [...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0)
+export function pillSvg(icon: string, text: string, fill: string, alt: string, at = { icon: PAD, text: WORD_AT }): Drawn {
+  const { width: textWidth, hold } = word(text)
   // Without text a round badge: just the icon, centered.
-  const width = text === '' ? at.icon * 2 + 12 : Math.ceil(at.text + textWidth + end)
+  const width = text === '' ? at.icon * 2 + 12 : Math.round(at.text + textWidth + PAD)
   const { shape, ink } = surface(0, width, fill)
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${width} ${BADGE_HEIGHT}">` +
     `<title>${escape(alt)}</title>${shape}` +
     `<g transform="translate(${at.icon} 3)" ${marks(ink)}>${inked(icon, ink)}</g>` +
-    `<text x="${at.text}" y="8.6" dominant-baseline="central" fill="${ink}" ${FONT}>${escape(text)}</text></svg>`
+    `<text x="${at.text}" y="8.6"${hold} dominant-baseline="central" fill="${ink}" ${FONT}>${escape(text)}</text></svg>`
   return { source, width, alt }
 }
 
 /** Segoe UI medium at 13 px, measured in Chromium (December 2026); widths scale with the size. Others count as 7.2. */
 const MEDIUM_13: Record<string, number> = {"0": 7.22, "1": 5.23, "2": 7.22, "3": 7.22, "4": 7.49, "5": 7.22, "6": 7.26, "7": 6.97, "8": 7.22, "9": 7.26, " ": 3.57, "!": 3.95, "\"": 5.69, "#": 7.69, "$": 7.22, "%": 10.92, "&": 9.3, "'": 3.36, "(": 4.32, ")": 4.32, "*": 5.64, "+": 9.03, ",": 3.14, "-": 5.22, ".": 3.14, "/": 5.38, ":": 3.14, ";": 3.14, "<": 9.03, "=": 9.03, ">": 9.03, "?": 5.77, "@": 12.41, "A": 8.73, "B": 7.85, "C": 8.07, "D": 9.32, "E": 6.73, "F": 6.53, "G": 9.06, "H": 9.56, "I": 3.79, "J": 5.15, "K": 7.94, "L": 6.35, "M": 12.02, "N": 9.97, "O": 9.83, "P": 7.6, "Q": 9.83, "R": 8.09, "S": 7.08, "T": 7.17, "U": 9.14, "V": 8.34, "W": 12.56, "X": 8.05, "Y": 7.5, "Z": 7.63, "[": 4.32, "\\": 5.26, "]": 4.32, "^": 9.03, "_": 5.4, "`": 3.75, "a": 6.79, "b": 7.83, "c": 6.11, "d": 7.83, "e": 6.91, "f": 4.48, "g": 7.83, "h": 7.57, "i": 3.4, "j": 3.4, "k": 6.82, "l": 3.4, "m": 11.51, "n": 7.59, "o": 7.76, "p": 7.83, "q": 7.83, "r": 4.81, "s": 5.6, "t": 4.7, "u": 7.59, "v": 6.6, "w": 9.83, "x": 6.51, "y": 6.61, "z": 6.04, "{": 4.32, "|": 3.62, "}": 4.32, "~": 9.03, "Ä": 8.73, "Ö": 9.83, "Ü": 9.14, "ä": 6.79, "ö": 7.76, "ü": 7.59, "ß": 7.56, "é": 6.91, "è": 6.91, "á": 6.79, "à": 6.79, "ç": 6.11, "„": 5.58, "“": 5.58, "”": 5.58, "‘": 3.33, "’": 3.33, "…": 10.58, "–": 6.5, "·": 3.14}
 
-/** Width of a text in Segoe UI medium at `size` px, rounded up, with 5 % more: the macOS font is that much wider. */
-function mediumWidth(text: string, size: number): number {
-  return Math.ceil(([...text].reduce((sum, ch) => sum + (MEDIUM_13[ch] ?? 7.2), 0) * size * 1.05) / 13)
-}
+const mediumWord = (text: string, size: number): { width: number; hold: string } => fitted(text, MEDIUM_13, 7.2, size / 13)
 
 /** Icon and word in one color without a surface, 17 px high like a footnote line: the status in the preview head. */
 export function labelSvg(icon: string, text: string, color: string, alt: string): Drawn {
-  const width = 22 + mediumWidth(text, 13)
+  // A 16 px icon stands before its word like any other icon in a row: 8 px.
+  const start = 16 + PAD
+  const { width: textWidth, hold } = mediumWord(text, 13)
+  const width = Math.ceil(start + textWidth)
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="17" viewBox="0 0 ${width} 17">` +
     `<title>${escape(alt)}</title>${placed(icon, 0, 0.5, 16)}` +
     // y measured: "central" centres the em box, so the capitals sat 1.4 px low; 7.5 puts their middle at 8.5.
-    `<text x="22" y="7.5" dominant-baseline="central" fill="${color}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="13" font-weight="500">${escape(text)}</text></svg>`
+    `<text x="${start}" y="7.5"${hold} dominant-baseline="central" fill="${color}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="13" font-weight="500">${escape(text)}</text></svg>`
   return { source, width, alt }
 }
 
@@ -122,16 +141,16 @@ export function chipSvg(icon: string, text: string, alt: string, tone: 'neutral'
   // A warning keeps the shape of every chip and only takes the color of its tone: surface, edge and text.
   const ink = { neutral: '#8b949e', warning: '#e2b203', error: '#f85149' }[tone]
   const words = tone === 'neutral' ? '#e6edf3' : ink
-  const textWidth = mediumWidth(text, 12)
-  const start = icon === '' ? 8 : 24
-  const width = start + textWidth + 9
+  const { width: textWidth, hold } = mediumWord(text, 12)
+  const start = icon === '' ? PAD : PAD + 14 + TO_WORD
+  const width = Math.round(start + textWidth + PAD)
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${CHIP_HEIGHT}" viewBox="0 0 ${width} ${CHIP_HEIGHT}">` +
     `<title>${escape(alt)}</title><rect x="0.5" y="0.5" width="${width - 1}" height="${CHIP_HEIGHT - 1}" rx="6" fill="${ink}" fill-opacity="0.14" stroke="${ink}" stroke-opacity="${tone === 'neutral' ? 0.22 : 0.4}"/>` +
     // In a colored chip the icon takes the color too: grey strokes and fills become the tone's.
-    (icon === '' ? '' : placed(tone === 'neutral' ? icon : icon.replaceAll('#8b949e', ink), 5, 3, 14)) +
+    (icon === '' ? '' : placed(tone === 'neutral' ? icon : icon.replaceAll('#8b949e', ink), PAD, 3, 14)) +
     // y measured: 9.4 puts the middle of the capitals on the middle of the chip (10).
-    `<text x="${start}" y="9.4" dominant-baseline="central" fill="${words}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
+    `<text x="${start}" y="9.4"${hold} dominant-baseline="central" fill="${words}" font-family="'Segoe UI', -apple-system, system-ui, sans-serif" font-size="12" font-weight="500">${escape(text)}</text></svg>`
   return { source, width, alt }
 }
 
@@ -158,18 +177,18 @@ export function avatarSvg(name: string): string {
  * on the right an icon in its own color that closes the badge with a round end.
  */
 export function splitPill(icon: string, text: string, fill: string, endIcon: string, endFill: string, alt: string): Drawn {
-  const textWidth = [...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0)
+  const { width: textWidth, hold } = word(text)
   // Without text the head carries only the icon.
-  const left = text === '' ? 26 : Math.ceil(25 + textWidth + 6)
+  const left = text === '' ? PAD + ICON + PAD : Math.round(WORD_AT + textWidth + PAD)
   const start = left + 2
-  const width = start + 22
+  const width = start + PAD + ICON + PAD
   const head = surface(0, left, fill, true, false)
   const tail = surface(start, width, endFill, false, true)
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${width} ${BADGE_HEIGHT}">` +
     `<title>${escape(alt)}</title>${head.shape}${tail.shape}` +
-    `<g transform="translate(8 3)" ${marks(head.ink)}>${inked(icon, head.ink)}</g><g transform="translate(${start + 4} 3)" ${marks(tail.ink)}>${inked(endIcon, tail.ink)}</g>` +
-    `<text x="25" y="8.6" dominant-baseline="central" fill="${head.ink}" ${FONT}>${escape(text)}</text></svg>`
+    `<g transform="translate(8 3)" ${marks(head.ink)}>${inked(icon, head.ink)}</g><g transform="translate(${start + PAD} 3)" ${marks(tail.ink)}>${inked(endIcon, tail.ink)}</g>` +
+    `<text x="${WORD_AT}" y="8.6"${hold} dominant-baseline="central" fill="${head.ink}" ${FONT}>${escape(text)}</text></svg>`
   return { source, width, alt }
 }
 
@@ -273,8 +292,8 @@ export function planBadge(plan: readonly PlanItem[], issue: IssueRow | null = nu
   const progress = t().band.tasks(done, plan.length, active?.text ?? null)
   const text = `${done}/${plan.length}`
   return issue === null
-    ? pillSvg(progressIcon(done, plan.length), text, TONE_FILL.neutral, progress, { icon: 4, text: 21 })
-    : pillSvg('', text, statusFill(issue), progress, { icon: 0, text: 7 }, 7)
+    ? pillSvg(progressIcon(done, plan.length), text, TONE_FILL.neutral, progress)
+    : pillSvg('', text, statusFill(issue), progress, { icon: 0, text: PAD })
 }
 
 // ---------- Now and up next ----------
@@ -310,15 +329,10 @@ const FLOW_FILL: Record<FlowItem['tone'], string> = {
   missing: TONE_FILL.warning,
 }
 
-const textWidth = (text: string): number => {
-  const width = [...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0)
-  // The font of macOS runs about 6 % wider than Segoe UI; short words fit into the margin, long ones would be cut off.
-  return text.length > 12 ? width * 1.06 : width
-}
 const at = (x: number, y: number, ink: string, icon: string, scale = 1): string =>
   `<g transform="translate(${x} ${y})${scale === 1 ? '' : ` scale(${scale})`}" ${marks(ink)}>${inked(icon, ink)}</g>`
 const label = (x: number, ink: string, text: string): string =>
-  `<text x="${x}" y="8.6" dominant-baseline="central" fill="${ink}" ${FONT}>${escape(text)}</text>`
+  `<text x="${x}" y="8.6"${word(text).hold} dominant-baseline="central" fill="${ink}" ${FONT}>${escape(text)}</text>`
 
 /** Only one step: icon and word, the mark sits at the corner of the icon as usual. */
 export function flowBadge(item: FlowItem, role: 'now' | 'next'): Drawn {
@@ -328,8 +342,8 @@ export function flowBadge(item: FlowItem, role: 'now' | 'next'): Drawn {
     return pillSvg(flowPath(item.icon), item.word, fill, alt)
   }
   const ink = bright(fill)
-  const textAt = stepHead(item, ink).width - 4
-  const width = Math.ceil(textAt + textWidth(item.word) + 9)
+  const textAt = stepHead(item, ink).width - PAD + TO_WORD
+  const width = Math.round(textAt + word(item.word).width + PAD)
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${width} ${BADGE_HEIGHT}">` +
     `<title>${escape(alt)}</title>${surface(0, width, fill).shape}${stepHead(item, ink).inner}${label(textAt, ink, item.word)}</svg>`
@@ -341,20 +355,26 @@ const CUT =
   '<mask id="corner" maskUnits="userSpaceOnUse" x="-2" y="-2" width="18" height="18"><rect x="-2" y="-2" width="18" height="18" fill="white" stroke="none"/>' +
   '<circle cx="11" cy="10" r="4.7" fill="black" stroke="none"/></mask>'
 
+/** Icon with a mark at its corner: 8 px, the icon and its mark (16 px), 8 px. */
+export const STEP_ICON_WIDTH = PAD + 16 + PAD
+
 /** Head of the badge: what happened (icon) and, at its corner, how it ended. Returns width and content. */
 function stepHead(now: FlowItem, ink: string): { width: number; inner: string } {
   const icon = flowPath(now.icon)
   if (now.mark === undefined || now.mark === null) {
-    return { width: 26, inner: at(8, 3, ink, icon) }
+    return { width: PAD + ICON + PAD, inner: at(PAD, 3, ink, icon) }
   }
   // The mark is drawn bolder than the icon, otherwise it would get lost at this size.
   const mark = MARK_PATH[now.mark].replace(/stroke-width="[\d.]+"/g, 'stroke-width="2.5"')
-  return { width: 31, inner: `${at(7, 2, ink, `${CUT}<g mask="url(#corner)">${icon}</g>`)}${at(14, 8, ink, mark, 0.68)}` }
+  return { width: STEP_ICON_WIDTH, inner: `${at(PAD, 2, ink, `${CUT}<g mask="url(#corner)">${icon}</g>`)}${at(15, 8, ink, mark, 0.68)}` }
 }
 
 /** Icon with mark as its own small badge, for the legend. */
 export function stepIcon(item: FlowItem): Drawn {
-  const { width, inner } = stepHead(item, bright(FLOW_FILL[item.tone]))
+  // As wide with a mark as without, so the words of a list start at one line.
+  const ink = bright(FLOW_FILL[item.tone])
+  const width = STEP_ICON_WIDTH
+  const inner = item.mark === undefined || item.mark === null ? at((width - ICON) / 2, 3, ink, flowPath(item.icon)) : stepHead(item, ink).inner
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${width} ${BADGE_HEIGHT}">` +
     `<title>${escape(item.hint)}</title>${surface(0, width, FLOW_FILL[item.tone]).shape}${inner}</svg>`
@@ -366,15 +386,19 @@ export function joinedStep(now: FlowItem, next: FlowItem): Drawn {
   const headInk = bright(FLOW_FILL[now.tone])
   const { width: end, inner } = stepHead(now, headInk)
   const start = end + 2
-  const width = Math.ceil(start + 23 + textWidth(next.word) + 9)
+  const width = Math.round(start + WORD_AT + word(next.word).width + PAD)
   const head = surface(0, end, FLOW_FILL[now.tone], true, false)
   const tail = surface(start, width, FLOW_FILL[next.tone], false, true)
   const alt = `${t().flow.now}: ${now.hint}. ${t().flow.next}: ${next.hint}`
   const source =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${BADGE_HEIGHT}" viewBox="0 -2.5 ${width} ${BADGE_HEIGHT}">` +
-    `<title>${escape(alt)}</title>${head.shape}${tail.shape}${inner}${at(start + 6, 3, tail.ink, flowPath(next.icon))}${label(start + 23, tail.ink, next.word)}</svg>`
+    `<title>${escape(alt)}</title>${head.shape}${tail.shape}${inner}${at(start + PAD, 3, tail.ink, flowPath(next.icon))}${label(start + WORD_AT, tail.ink, next.word)}</svg>`
   return { source, width, alt }
 }
+
+/** A 16 px icon in the middle of the column of `stepIcon`, for lists that stand below each other. */
+export const columnIcon = (icon: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${STEP_ICON_WIDTH}" height="20" viewBox="0 0 ${STEP_ICON_WIDTH} 20"><g transform="translate(${(STEP_ICON_WIDTH - 16) / 2} 2)">${icon}</g></svg>`
 
 /** Card icons: 24 x 20 px, the icon 14 px in a 16 px column, then 8 px of space before the text. */
 export function cardSvg(path: string, fill: string): string {

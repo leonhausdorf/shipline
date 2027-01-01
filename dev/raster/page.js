@@ -10,12 +10,9 @@ const COLORS = { text: 'var(--cds-text-primary)', inactive: 'var(--cds-text-seco
 const color = value => COLORS[value] ?? value
 
 // The grid of all cards, as in hooks/register.tsx.
-const RULE = { width: 288, previewWidth: 332, icon: [24, 20], line: 20, gaps: [0, 6], divider: 25, maxHeight: 400, tagGap: 15, bandHeight: 40, above: 8 }
-// The ticket preview (the card with the heading-size title) has its own grid: head, title and chips 12 px apart,
-// description, comment and footer 16 px, 12 px from a line to what it opens, otherwise 6 px inside a group and
-// between chips,
-// 8 px to the footer, 12 px between groups; chips 20 px high, avatars 16 px, a 1 px line above the footer.
-const PREVIEW_RULE = { near: 12, apart: 16, afterLine: 12, inner: 6, chip: 20, avatar: 16 }
+const RULE = { width: 332, icon: [24, 20], line: 20, maxHeight: 400, tagGap: 16, bandHeight: 40, above: 8 }
+// Distances are checked in space.js, for every surface alike. Here: what only the ticket preview has.
+const PREVIEW_RULE = { chip: 20, avatar: 16 }
 // Type scale of the app: size and line height in px; title in the display face.
 const SIZES = { caption: [12, 17], footnote: [13, 17], body: [14, 20], heading: [15, 20], title: [22, 28] }
 const WEIGHTS = { regular: 400, medium: 500, semibold: 580, bold: 600 }
@@ -24,9 +21,12 @@ const STEPS = { gap: { xs: '8px', sm: '12px', md: '16px', lg: '28px', xl: '40px'
 
 const esc = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
 
+/** The surface being drawn. VS Code knows no named steps and counts down in whole lines (--engine-row-unit in page.css). */
+let surface = 'desktop'
+
 /** A spacing value as the app writes it: across in `ch`, down in half lines, or a named step. */
 function space(value, axis, scale) {
-  if (typeof value === 'string' && STEPS[scale][value]) return STEPS[scale][value]
+  if (surface === 'desktop' && typeof value === 'string' && STEPS[scale][value]) return STEPS[scale][value]
   if (typeof value !== 'number') return undefined
   return axis === 'across' ? `${value}ch` : `calc(${value} * var(--engine-row-unit, .5lh))`
 }
@@ -104,7 +104,8 @@ function draw(node, inCard) {
     case 'Svg': {
       // As in the app: an image, so the Svg's own light/dark rules follow the page's color scheme.
       const title = (p.source.match(/<title>([^<]*)<\/title>/) ?? [])[1] ?? p.alt ?? ''
-      return `<span class="svg" title="${esc(title)}" style="width:${p.width}px;height:${p.height}px"><img alt="${esc(p.alt ?? '')}" width="${p.width}" height="${p.height}" draggable="false" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.source)}"></span>`
+      const blank = /^<svg[^>]*>(<title>[^<]*<\/title>)?<\/svg>$/.test(p.source) ? ' data-blank="1"' : ''
+      return `<span class="svg"${blank} title="${esc(title)}" style="width:${p.width}px;height:${p.height}px"><img alt="${esc(p.alt ?? '')}" width="${p.width}" height="${p.height}" draggable="false" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.source)}"></span>`
     }
     case 'Link':
       // A link holding an Svg draws as a small inline row, icon and text centred.
@@ -121,7 +122,7 @@ function draw(node, inCard) {
       const hov = node.hover ?? p.hover
       const lit = hov?.color ? ` data-hover="${esc(color(hov.color))}"` : ''
       const hovText = hov ? ` data-hov="${esc(JSON.stringify(hov))}"` : ''
-      return `<span class="t"${lit}${hovText} style="${textStyle(p, kids)}">${draw(kids, inCard)}</span>`
+      return `<span class="t"${p.dimColor ? ' data-dim="1"' : ''}${lit}${hovText} style="${textStyle(p, kids)}">${draw(kids, inCard)}</span>`
     }
     case 'Box': {
       const hover = node.hover ?? p.hover ?? {}
@@ -142,12 +143,30 @@ function draw(node, inCard) {
       const hov = Object.keys(hover).length > 0 ? ` data-hov="${esc(JSON.stringify(hover))}"` : ''
       return `<div class="x${row}${reveal}${frame}"${fill}${group}${hov} data-k="${esc(key)}" style="${boxStyle(p, kids)}">${draw(kids, inCard)}</div>`
     }
+    // Fields draw as the app's own controls: label above, field below, its button.
+    case 'Input':
+      return `<div class="fld"><label>${esc(p.label ?? '')}</label><div class="inp" style="min-height:${20 * (p.rows ?? 1) + 12}px">${esc(p.value || p.placeholder || '')}</div>${p.submitLabel ? `<button>${esc(p.submitLabel)}</button>` : ''}</div>`
+    case 'Select':
+      return `<div class="fld"><label>${esc(p.label ?? '')}</label><div class="inp">${esc((p.options ?? []).find(o => o.value === p.value)?.label ?? p.value)}</div></div>`
+    case 'Markdown':
+      return `<div class="md">${esc(p.text)}</div>`
     default:
       return draw(kids, inCard)
   }
 }
 
-const shown = DATA.filter(one => one.tree !== null)
+const shown = DATA.filter(one => one.tree !== null && one.surface === 'desktop' && one.label === 'Leiste')
+// Windows of both apps and the band in VS Code.
+const others = DATA.filter(one => one.tree !== null && one.surface !== 'terminal' && !shown.includes(one))
+document.getElementById('others').innerHTML = others
+  .map((one, i) => {
+    surface = one.surface
+    const width = one.label === 'Leiste' ? Math.round(one.bodyColumns * 7.2) : 380
+    const html = `<section class="s-${surface}"><h3>${esc(one.name)} · ${esc(one.label)} · ${surface === 'vscode' ? 'VS Code' : 'Desktop'}${one.label === 'Leiste' ? ` · ${one.bodyColumns} Spalten` : ''}</h3><div class="${one.label === 'Leiste' ? 'vsband' : 'pane'}" data-o="${i}" style="width:${width}px">${draw(one.tree, false)}</div></section>`
+    surface = 'desktop'
+    return html
+  })
+  .join('')
 document.getElementById('bands').innerHTML = shown
   .map((one, i) => `<section><h3>${esc(one.name)} · ${one.bodyColumns} Spalten</h3><div class="band" data-i="${i}" style="width:${Math.round(one.bodyColumns * 7.65) + 20}px"><div class="host">${draw(one.tree, false)}</div><div class="g"></div></div></section>`)
   .join('')
@@ -158,7 +177,9 @@ const near = (a, b) => Math.abs(a - b) < 0.6
 function lines(el) {
   const range = document.createRange()
   range.selectNodeContents(el)
-  return new Set([...range.getClientRects()].filter(r => r.width > 0).map(r => Math.round(r.top))).size
+  // A span and the letters in it differ by a few px in height: the same line.
+  const middles = [...range.getClientRects()].filter(r => r.width > 0).map(r => r.top + r.height / 2).sort((a, b) => a - b)
+  return middles.filter((y, i) => i === 0 || y - middles[i - 1] > 8).length
 }
 
 /** Shows one card above its anchor, as the app does. */
@@ -176,24 +197,23 @@ function measureCard(card, where, out) {
   if (body === null) return fault('Karte ohne Inhalt', '')
   const b = box(body)
   const isPreview = isPreviewBody(body)
-  // Widths are in `ch` of the system font: Segoe UI makes 288 px of the code 289.8 px. Up to 2 px is the font.
-  // The ticket preview fills the widest card the app allows, 360 px less 14 px padding on either side, and is never
-  // narrower than the other cards.
-  if (isPreview && (b.width > RULE.previewWidth + 0.5 || b.width < RULE.width - 0.5)) fault(`Vorschau ${RULE.width} bis ${RULE.previewWidth} px breit`, `${b.width.toFixed(1)} px`)
-  if (!isPreview && Math.abs(b.width - RULE.width) > 2) fault('Kartenbreite 288 px', `${b.width.toFixed(1)} px`)
+  // Every card fills the widest one the app allows, 360 px less 14 px padding on either side, in every font.
+  if (!near(b.width, RULE.width)) fault(`Kartenbreite ${RULE.width} px`, `${b.width.toFixed(1)} px`)
   if (box(card).height > RULE.maxHeight) fault(`Karte höchstens ${RULE.maxHeight} px hoch`, `${box(card).height.toFixed(0)} px`)
   for (const el of body.querySelectorAll('*')) {
     if (el.classList.contains('hoverframe')) continue
     // What a clipping ancestor cuts off is not visible: measure the ancestor instead.
     const clip = el.parentElement?.closest('.x[style*="overflow:hidden"]')
     const r = clip && body.contains(clip) ? box(clip) : box(el)
-    if (r.width === 0 && r.height === 0) continue
+    // Spacers, transparent hit areas and hidden parts have no edge anyone sees.
+    if (r.width === 0 || r.height === 0 || ink(el) === null) continue
     // Every card's lines run through the card's padding, from edge to edge.
-    if (el.classList.contains('x') && r.height <= 1.5 && el.children.length === 0) {
+    if (el.classList.contains('x') && r.height <= 1.5 && getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)') {
       const pad = parseFloat(getComputedStyle(card).paddingLeft)
       if (!near(r.left, b.left - pad) || !near(r.right, b.right + pad)) fault('Linie von Kartenrand zu Kartenrand', `${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Rand ${(b.left - pad).toFixed(0)} bis ${(b.right + pad).toFixed(0)}`)
       continue
     }
+    if (el.querySelector(':scope > .x') !== null && isRule(el.firstElementChild)) continue
     if (r.right > b.right + 0.6 || r.left < b.left - 0.6) fault('Bleibt in der Kartenbreite', `${el.textContent.trim().slice(0, 40)}: ${r.left.toFixed(0)} bis ${r.right.toFixed(0)}, Karte ${b.left.toFixed(0)} bis ${b.right.toFixed(0)}`)
     if (el.classList.contains('t') && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === 'ellipsis') fault('Text in der Karte nicht abgeschnitten', el.textContent.trim().slice(0, 40))
   }
@@ -214,25 +234,11 @@ function measureCard(card, where, out) {
     const h = box(getComputedStyle(text).display === 'inline' ? text.parentElement : text).height
     if (h > 0 && Math.abs(h / RULE.line - Math.round(h / RULE.line)) > 0.03) fault('Zeilenhöhe 20 px', `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
   }
-  // Gaps between stacked siblings: 0, 4 or 8 px; a divider has 12 px above and below, 25 px in all.
-  const isDivider = el => el.classList.contains('x') && box(el).height <= 1.5 && el.children.length === 0
-  for (const column of [body, ...body.querySelectorAll('.x')]) {
-    if (getComputedStyle(column).flexDirection !== 'column') continue
-    const items = [...column.children].filter(el => box(el).height > 0)
-    for (let i = 1; i < items.length; i++) {
-      const gap = box(items[i]).top - box(items[i - 1]).bottom
-      if (isDivider(items[i]) || isDivider(items[i - 1])) {
-        if (!near(gap, (RULE.divider - 1) / 2)) fault('Trennlinie 25 px', `${gap.toFixed(1)} px Abstand vor „${items[i].textContent.trim().slice(0, 30) || 'Linie'}“`)
-      } else if (!RULE.gaps.some(g => near(gap, g))) fault('Abstand 6 px', `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
-    }
-  }
-  // A divider drawn as an image stays inside the padding and looks different from the others.
-  for (const image of body.querySelectorAll(':scope > .svg')) fault('Trennlinie wie in jeder Karte', `Bild ${box(image).width} × ${box(image).height} px statt Linie von Rand zu Rand`)
-  // Heading: value left, kind right, at least 15 px apart, both on one line.
+  // Heading: value left, kind right, at least 16 px apart, both on one line.
   for (const head of body.querySelectorAll('.x[style*="space-between"]')) {
     const [value, kind] = head.children
     if (kind === undefined) continue
-    if (box(value).right + RULE.tagGap > box(kind).left + 0.6) fault('15 px zwischen Wert und Art', `${(box(kind).left - box(value).right).toFixed(1)} px`)
+    if (box(value).right + RULE.tagGap > box(kind).left + 0.6) fault(`${RULE.tagGap} px zwischen Wert und Art`, `${(box(kind).left - box(value).right).toFixed(1)} px`)
     // The box of the kind stretches with a two-line value, so count the lines of its text instead.
     if (lines(kind) > 1) fault('Art in einer Zeile', kind.textContent.trim())
   }
@@ -272,40 +278,17 @@ function measurePreview(body, fault) {
     if (Math.abs(h / line - Math.round(h / line)) > 0.03) fault(`Zeilenhöhe ${line} px`, `${text.textContent.trim().slice(0, 30)}: ${h.toFixed(1)} px`)
   }
 
-  // Spacing, exact: groups 12 px apart, 4 px inside every group, everything flush left and right.
-  const groups = [...body.children].filter(el => box(el).height > 0)
+  // Head, title and chips stand in one box, then description, comment and footer.
+  const stacked = [...body.children].filter(el => box(el).height > 1.5)
+  const groups = [...stacked[0].children, ...stacked.slice(1)].filter(el => box(el).height > 0)
   const isChips = el => el.querySelector(':scope > .svg') !== null && [...el.children].every(c => box(c).height === PREVIEW_RULE.chip)
-  const isLine = el => el !== null && el !== undefined && box(el).height > 0 && box(el).height <= 1.5 && el.children.length === 0
-  // Head, title and chips belong together (12 px); description, comment and footer stand a little apart (16 px).
-  for (let i = 1; i < groups.length; i++) {
-    const gap = box(groups[i]).top - box(groups[i - 1]).bottom
-    const want = i <= 2 ? PREVIEW_RULE.near : PREVIEW_RULE.apart
-    if (!near(gap, want)) fault(`${want} px vor dieser Gruppe`, `${gap.toFixed(1)} px vor „${groups[i].textContent.trim().slice(0, 30)}“`)
-  }
-  if (groups.length > 1 && !near(box(groups[1]).top - box(groups[0]).bottom, box(groups[2] ?? groups[1]).top - box(groups[1]).bottom) && groups[2]) fault('Kopf zu Titel gleich Titel zu Chips', `${(box(groups[1]).top - box(groups[0]).bottom).toFixed(1)} und ${(box(groups[2]).top - box(groups[1]).bottom).toFixed(1)} px`)
-  for (const group of groups) {
-    if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
-    for (const column of [group, ...group.querySelectorAll('.x')]) {
-      if (getComputedStyle(column).flexDirection !== 'column') continue
-      const items = [...column.children].filter(el => box(el).height > 0)
-      const want = isLine(items[0]) ? PREVIEW_RULE.afterLine : PREVIEW_RULE.inner
-      for (let i = 1; i < items.length; i++) {
-        const gap = box(items[i]).top - box(items[i - 1]).bottom
-        if (!near(gap, want)) fault(`${want} px innerhalb einer Gruppe`, `${gap.toFixed(1)} px vor „${items[i].textContent.trim().slice(0, 30)}“`)
-      }
-    }
-  }
-  // Head: priority, number on the left from the edge, status on the right to the edge; 6 px from icon to word.
+  for (const group of groups) if (!near(box(group).left, b.left)) fault('Gruppe links bündig', `${(box(group).left - b.left).toFixed(1)} px`)
+  // Head: priority, number on the left from the edge, status on the right to the edge.
   const head = groups[0]
   if (head) {
     const parts = [...head.children]
     if (!near(box(parts[0]).left, b.left)) fault('Kopf beginnt links bündig', `${(box(parts[0]).left - b.left).toFixed(1)} px`)
     if (!near(box(parts[parts.length - 1]).right, b.right)) fault('Status endet rechts bündig', `${(b.right - box(parts[parts.length - 1]).right).toFixed(1)} px`)
-    const left = [...parts[0].children]
-    for (let i = 1; i < left.length; i++) {
-      const gap = box(left[i]).left - box(left[i - 1]).right
-      if (!near(gap, 6)) fault('6 px zwischen Icon und Wort', `${gap.toFixed(1)} px`)
-    }
   }
   // Every row that centers its items: the middles agree to 1 px (icons next to text, avatar next to name).
   for (const row of body.querySelectorAll('.x')) {
@@ -333,14 +316,7 @@ function measurePreview(body, fault) {
   for (const top of rows) {
     const line = chips.filter(s => Math.round(box(s).top) === top)
     if (!near(box(line[0]).left, b.left)) fault('Chipreihe beginnt links bündig', `${(box(line[0]).left - b.left).toFixed(1)} px`)
-    for (let i = 1; i < line.length; i++) {
-      const gap = box(line[i]).left - box(line[i - 1]).right
-      if (!near(gap, PREVIEW_RULE.inner)) fault(`${PREVIEW_RULE.inner} px zwischen Chips`, `${gap.toFixed(1)} px`)
-    }
     if (box(line[line.length - 1]).right > b.right + 0.6) fault('Chips bleiben in der Karte', `${(box(line[line.length - 1]).right - b.right).toFixed(1)} px zu breit`)
-  }
-  for (let i = 1; i < rows.length; i++) {
-    if (Math.abs(rows[i] - rows[i - 1] - PREVIEW_RULE.chip - PREVIEW_RULE.inner) > 0.6) fault(`${PREVIEW_RULE.inner} px zwischen Chipreihen`, `${rows[i] - rows[i - 1] - PREVIEW_RULE.chip} px`)
   }
 
   // Hierarchy: the title is the one largest and boldest text; everything else is smaller and, except names, quieter.
@@ -359,17 +335,18 @@ function measurePreview(body, fault) {
   }
   // Order of the groups: head and title, chips, description, comment.
   const kind = g =>
-    g === groups[0] ? 'head' : g === title || g.contains(title) ? 'title' : isChips(g) ? 'chips' : g.querySelector('a') ? 'footer' : isLine(g.firstElementChild) ? 'comment' : 'text'
+    g === groups[0] ? 'head' : g === title || g.contains(title) ? 'title' : isChips(g) ? 'chips' : g.querySelector('a') ? 'footer' : g.querySelector('.svg') ? 'comment' : 'text'
   const order = groups.map(kind)
   const expected = ['head', 'title', 'chips', 'text', 'comment', 'footer'].filter(k => order.includes(k))
   if (order.join() !== expected.join()) fault('Reihenfolge Kopf, Titel, Chips, Beschreibung, Kommentar, Fußzeile', order.join(', '))
   // Footer: commit on the left from the edge, the buttons on the right to the edge.
   const footer = groups.find(g => kind(g) === 'footer')
-  const row = footer?.lastElementChild
+  const row = footer
   if (row) {
-    const sides = [...row.children].filter(el => box(el).width > 0)
-    if (sides[0] && !near(box(sides[0]).left, b.left)) fault('Fußzeile beginnt links bündig', `${(box(sides[0]).left - b.left).toFixed(1)} px`)
-    if (sides.length > 1 && !near(box(sides[sides.length - 1]).right, b.right)) fault('Knöpfe enden rechts bündig', `${(b.right - box(sides[sides.length - 1]).right).toFixed(1)} px`)
+    // What is seen counts: the frame of an icon link may reach into the card's padding.
+    const sides = [...row.children].map(ink).filter(Boolean)
+    if (sides.length > 1 && !near(sides[0].left, b.left)) fault('Fußzeile beginnt links bündig', `${(sides[0].left - b.left).toFixed(1)} px`)
+    if (sides.length > 0 && !near(sides[sides.length - 1].right, b.right)) fault('Logos enden rechts bündig', `${(b.right - sides[sides.length - 1].right).toFixed(1)} px`)
   }
 }
 
@@ -387,7 +364,8 @@ function guides(card) {
     card.appendChild(el)
   }
   const b = box(body)
-  const groups = [...body.children].filter(el => box(el).height > 0)
+  const stacked = [...body.children].filter(el => box(el).height > 1.5)
+  const groups = [...(stacked[0]?.children ?? []), ...stacked.slice(1)].filter(el => box(el).height > 0)
   groups.forEach((g, i) => {
     const r = box(g)
     add('edge', { top: `${r.top - c.top}px`, left: `${b.left - c.left}px`, width: `${b.width}px` })
@@ -412,7 +390,10 @@ function measureBand(band, where, out) {
   const r = box(band)
   if (!near(r.height, RULE.bandHeight)) fault('Band 40 px hoch', `${r.height} px`)
   const host = band.querySelector('.host')
-  if (host.scrollWidth > host.clientWidth + 1) fault('Band läuft nicht über', `${host.scrollWidth} px statt ${host.clientWidth} px`)
+  // What is seen counts; the invisible frame of a button reaches 1.5 px further.
+  const seen = ink(host.querySelector(':scope > .x'))
+  if (seen !== null && (seen.right > box(host).right + 0.6 || seen.left < box(host).left - 0.6)) fault('Band läuft nicht über', `${seen.left.toFixed(1)} bis ${seen.right.toFixed(1)}, Platz ${box(host).left.toFixed(1)} bis ${box(host).right.toFixed(1)}`)
+  if (seen !== null && shown[Number(band.dataset.i)] && host.querySelector('[data-k="flow"]') && !near(seen.right, box(host).right)) fault('Band endet rechts bündig', `${(box(host).right - seen.right).toFixed(1)} px`)
   const middle = r.top + r.height / 2
   for (const icon of host.querySelectorAll('.svg')) {
     if (icon.closest('.card')) continue
@@ -434,9 +415,37 @@ function measureBand(band, where, out) {
   }
 }
 
+/** Two faces with different widths: a distance that moves with the font is a fault too. */
+const FACES = ['"Segoe UI", system-ui, sans-serif', 'Arial, sans-serif']
+
 window.check = () => {
   const out = []
   const cards = []
+  const gaps = []
+  for (const face of [...FACES].reverse()) {
+    document.documentElement.style.setProperty('--face', face)
+    for (const el of document.querySelectorAll('[data-o]')) {
+      const one = others[Number(el.dataset.o)]
+      const where = { case: `${one.name}, ${one.label}`, width: one.bodyColumns, surface: one.surface, anchor: '' }
+      const root = el.firstElementChild
+      if (root === null) continue
+      // VS Code only counts across in characters of its font: up to 1 px is the font.
+      measureSpace(root, where, out, gaps, one.surface === 'vscode' ? 1 : 0.6)
+      if (one.label !== 'Leiste') measureSections(root, where, out)
+    }
+    for (const band of document.querySelectorAll('.band')) {
+      const one = shown[Number(band.dataset.i)]
+      const where = { case: one.name, width: one.bodyColumns, surface: 'desktop' }
+      measureSpace(band.querySelector('.host > .x'), { ...where, anchor: 'Leiste' }, out, gaps)
+      for (const card of band.querySelectorAll('.card')) {
+        open(card)
+        measureSpace(card.firstElementChild, { ...where, anchor: card.parentElement.dataset.k ?? '' }, out, gaps)
+        card.classList.remove('open')
+      }
+    }
+  }
+  measureBadges(out)
+  window.gaps = gaps
   for (const band of document.querySelectorAll('.band')) {
     const one = shown[Number(band.dataset.i)]
     const where = { case: one.name, width: one.bodyColumns }

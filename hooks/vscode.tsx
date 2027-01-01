@@ -18,6 +18,8 @@ import { priorityIcon, statusIcon } from './icons'
 import { t } from './i18n'
 import { codeRuns, cut } from './linear'
 import { drawRows } from './rows'
+import { spacing } from './space'
+import type { Spacing } from './space'
 import { themed } from './theme'
 
 type Ui = Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Button' | 'Link' | 'Svg'>
@@ -53,7 +55,9 @@ export type BandActions = { insert: () => unknown; insertChain: () => unknown; o
 /** px per column of the code font and per character of the interface font, on the safe side. */
 const COLUMN = 7.2
 const CHAR = 7.6
-const GAP = 8
+/** The step `near` of space.ts, which the widest font makes 8.6 px. */
+const GAP = 9
+const SPACE = spacing('vscode')
 /** Padding and border of a button. */
 const BUTTON = 18
 /** A title narrower than this says nothing: then the actions get their own line. */
@@ -132,8 +136,8 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
   )
 
   return (
-    <Box flexDirection={fit.lines === 1 ? 'row' : 'column'} flexWrap="nowrap" alignItems={fit.lines === 1 ? 'center' : 'stretch'} columnGap={1} rowGap={0.3} width="100%">
-      <Box key="ticket" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1} flexGrow={1} flexShrink={1} minWidth={0}>
+    <Box flexDirection={fit.lines === 1 ? 'row' : 'column'} flexWrap="nowrap" alignItems={fit.lines === 1 ? 'center' : 'stretch'} columnGap={SPACE.across.near} rowGap={SPACE.down.near} width="100%">
+      <Box key="ticket" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={SPACE.across.near} flexGrow={1} flexShrink={1} minWidth={0}>
         {before === null ? null : picture('before', before, 16)}
         {id === null ? null : <Box key="id" flexShrink={0}>{url === undefined ? id : <Link href={url}>{id}</Link>}</Box>}
         {status === null ? null : picture('status', status, 16)}
@@ -145,7 +149,7 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
         )}
         {fit.lines === 1 ? ownMarks : null}
       </Box>
-      <Box key="flow" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={0.6} flexShrink={0}>
+      <Box key="flow" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={SPACE.across.near} flexShrink={0}>
         {step === null ? null : picture('step', step, BADGE_HEIGHT)}
         {canInsert ? button('insert', next.word, on.insert) : null}
         {hasChain && model.chain !== null ? button('chain', model.chain, on.insertChain) : null}
@@ -167,6 +171,7 @@ export type IssuesModel = {
   /** Ticket this chat works on. */
   active: string | null
   linkOf: (id: string) => string | undefined
+  gap: Spacing
 }
 export type IssuesActions = { take: (row: IssueRow) => unknown; search: (query: string) => unknown; reload: () => unknown }
 
@@ -175,18 +180,22 @@ export function drawIssues(ui: Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Bu
   const { Box, Text, Button, Input } = ui
   const say = t()
   const rows = model.rows ?? []
+  const { gap } = model
   return (
-    <Box flexDirection="column" rowGap={1}>
-      <Input key="search" label={say.panel.search} placeholder={say.panel.searchHint} submitLabel={say.panel.searchSubmit} onSubmit={value => { void on.search(value) }} />
-      <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
-        <Text bold>{model.query === '' ? say.panel.mine : say.panel.results(model.query)}</Text>
+    <Box flexDirection="column" rowGap={gap.down.section}>
+      <Box flexDirection="column" rowGap={gap.down.tight}>
+      <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.near} rowGap={gap.down.near}>
+        <Text {...gap.title}>{model.query === '' ? say.panel.mine : say.panel.results(model.query)}</Text>
         {model.query === '' ? null : <Box flexShrink={0}><Button key="mine" label={say.issues.all} dimColor onPress={() => on.search('')} /></Box>}
         <Box flexShrink={0}><Button key="reload" label={say.panel.reload} dimColor onPress={() => on.reload()} /></Box>
       </Box>
+      {rows.length === 0 ? null : <Text dimColor>{say.issues.hint}</Text>}
+      </Box>
+      {/* Title first, then the search, as in the picker of the ticket window. */}
+      <Input key="search" label={say.panel.search} placeholder={say.panel.searchHint} submitLabel={say.panel.searchSubmit} onSubmit={value => { void on.search(value) }} />
       {model.busy !== null ? <Text dimColor>{model.busy}</Text> : model.error !== null ? <Text color="error">{model.error}</Text> : null}
       {model.busy === null && model.error === null && model.rows !== null && rows.length === 0 ? <Text dimColor>{model.query === '' ? say.panel.noneAssigned : say.panel.nothingFound}</Text> : null}
-      {rows.length === 0 ? null : <Text dimColor>{say.issues.hint}</Text>}
-      {drawRows(ui, rows, { active: model.active, linkOf: model.linkOf, label: say.issues.take, prefix: 'take' }, on.take)}
+      {drawRows(ui, rows, { active: model.active, linkOf: model.linkOf, label: say.issues.take, prefix: 'take', gap }, on.take)}
       {model.hasMore ? <Text dimColor>{say.issues.more}</Text> : null}
     </Box>
   )
@@ -203,6 +212,7 @@ export type OverviewModel = {
   ticket: Card | null
   marks: readonly Mark[]
   commit: Commit | null
+  gap: Spacing
   /** The hash was copied a moment ago. */
   isCopied: boolean
 }
@@ -211,7 +221,7 @@ export type OverviewActions = { insert: () => unknown; insertChain: () => unknow
 /** Everything the desktop app shows in hover cards, one below the other. */
 export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & Partial<Pick<Ui, 'Svg'>>, model: OverviewModel, on: OverviewActions): RenderElement {
   const { Box, Text, Button, Link, Svg } = ui
-  const { step, preview, commit } = model
+  const { step, preview, commit, gap } = model
   const say = t()
   const picture = (source: string, alt: string, width: number, height: number): RenderChildren =>
     Svg === undefined || source === '' ? null : <Svg source={themed(source)} alt={alt} width={width} height={height} />
@@ -221,10 +231,11 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
     codeRuns(text).map((part, index) => (part.code ? <Text key={`code-${index}`} mono>{part.text}</Text> : part.text))
   const centered = (button: RenderChildren): RenderChildren => <Box flexShrink={0}>{button}</Box>
   const section = (part: Card['sections'][number]): RenderChildren => (
-    <Box flexDirection="row" alignItems="flex-start" columnGap={1}>
+    // The icon carries its 8 px to the text in the image, as in the cards.
+    <Box flexDirection="row" alignItems="flex-start">
       <Box flexShrink={0}>{picture(part.icon, '', 24, 20)}</Box>
-      <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+      <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} rowGap={gap.down.tight}>
+        <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.near}>
           <Text bold>{part.title}</Text>
           <Text dimColor>{part.tag}</Text>
         </Box>
@@ -232,11 +243,18 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
       </Box>
     </Box>
   )
+  /** What belongs to a section starts where its text starts, not under its icon. */
+  const indented = (children: RenderChildren): RenderChildren => (
+    <Box flexDirection="row" alignItems="flex-start">
+      <Box flexShrink={0}>{picture('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="1"></svg>', '', 24, 1)}</Box>
+      <Box flexDirection="column" alignItems="flex-start" flexGrow={1} flexShrink={1} minWidth={0} rowGap={gap.down.near}>{children}</Box>
+    </Box>
+  )
   const plan = (items: NonNullable<Card['plan']>): RenderChildren => {
     const { rows, before, after } = planRows(items)
     const sign = { done: '✓', active: '▸', pending: '○' }
     return (
-      <Box flexDirection="column">
+      <Box flexDirection="column" rowGap={gap.down.tight}>
         {before === 0 ? null : <Text dimColor>{say.card.more(before)}</Text>}
         {rows.map(item => (
           <Text bold={item.state === 'active'} dimColor={item.state !== 'active'}>{`${sign[item.state]} ${item.text}`}</Text>
@@ -246,44 +264,56 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
     )
   }
   const card = (key: string, one: Card): RenderChildren => (
-    <Box key={key} flexDirection="column" rowGap={0.4}>
+    <Box key={key} flexDirection="column" rowGap={gap.down.group}>
       {one.sections.map(section)}
-      {one.plan === undefined ? null : plan(one.plan)}
-      {one.link === undefined ? null : <Link href={one.link.href}>{one.link.label}</Link>}
+      {one.plan === undefined ? null : indented(plan(one.plan))}
+      {one.link === undefined ? null : indented(<Link href={one.link.href}>{one.link.label}</Link>)}
     </Box>
   )
 
+  const hasRequest = model.insert !== null && step.click !== undefined
   return (
-    <Box flexDirection="column" rowGap={1}>
+    <Box flexDirection="column" rowGap={gap.down.section}>
+      {/* Where it stands and the button that goes on belong together. */}
+      {step.sections.length === 0 && !hasRequest ? null : (
+      <Box key="now" flexDirection="column" rowGap={gap.down.group}>
       {step.sections.length === 0 ? null : card('step', step)}
       {model.insert === null || step.click === undefined ? null : (
-        <Box key="request" flexDirection="column" alignItems="flex-start" rowGap={0.4}>
-          <Text>{step.click.text}</Text>
-          {step.click.detail === undefined ? null : <Text dimColor>{step.click.detail}</Text>}
-          <Button key="insert" label={model.insert} variant="primary" onPress={() => on.insert()} />
+        <Box key="request" flexDirection="column">
+          {indented([
+            <Box flexDirection="column" rowGap={gap.down.tight}>
+              <Text>{step.click.text}</Text>
+              {step.click.detail === undefined ? null : <Text dimColor>{step.click.detail}</Text>}
+            </Box>,
+            <Button key="insert" label={model.insert} variant="primary" onPress={() => on.insert()} />,
+          ])}
         </Box>
       )}
+      </Box>
+      )}
       {model.chain === null ? null : (
-        <Box key="chain-request" flexDirection="column" alignItems="flex-start" rowGap={0.4}>
+        <Box key="chain-request" flexDirection="column" rowGap={gap.down.near}>
           {card('chain-card', model.chain)}
-          <Button key="chain" label={model.chain.sections[0]?.title ?? ''} dimColor onPress={() => on.insertChain()} />
+          {indented(<Button key="chain" label={model.chain.sections[0]?.title ?? ''} dimColor onPress={() => on.insertChain()} />)}
         </Box>
       )}
       {preview === null ? null : (
-        <Box key="preview" flexDirection="column" alignItems="flex-start" rowGap={0.5}>
-          <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+        <Box key="preview" flexDirection="column" alignItems="flex-start" rowGap={gap.down.apart}>
+          <Box flexDirection="column" rowGap={gap.down.near}>
+          <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.near}>
             {picture(preview.head.priority, say.card.priority, 16, 16)}
             <Text dimColor>{preview.head.id}</Text>
             {picture(preview.head.status.source, preview.head.status.alt, preview.head.status.width, 17)}
           </Box>
-          <Text bold>{preview.title}</Text>
-          <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={0.3}>
+          <Text {...gap.title}>{preview.title}</Text>
+          <Box flexDirection="row" flexWrap="wrap" columnGap={gap.across.near} rowGap={gap.down.near}>
             {preview.chips.map(chip => picture(chip.source, chip.alt, chip.width, CHIP_HEIGHT))}
+          </Box>
           </Box>
           {preview.description === '' ? null : <Text dimColor>{runs(preview.description)}</Text>}
           {preview.comment === null ? null : (
-            <Box flexDirection="column">
-              <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+            <Box flexDirection="column" rowGap={gap.down.tight}>
+              <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.near}>
                 {picture(preview.comment.avatar, '', 16, 16)}
                 <Text bold>{preview.comment.author}</Text>
                 <Text dimColor>{preview.comment.when}</Text>
@@ -291,7 +321,7 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
               <Text dimColor>{runs(preview.comment.text)}</Text>
             </Box>
           )}
-          <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.3}>
+          <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.apart} rowGap={gap.down.near}>
             {on.openTicket === null ? null : centered(<Button key="ticket-open" label={say.overview.openTicket} dimColor onPress={() => on.openTicket?.()} />)}
             {preview.url === '' ? null : <Link href={preview.url}>{say.card.openOn(preview.host)}</Link>}
           </Box>
@@ -300,7 +330,7 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
       {preview !== null || model.ticket === null ? null : card('ticket', model.ticket)}
       {model.marks.map((mark, index) => card(`mark-${index}`, mark.card))}
       {commit === null ? null : (
-        <Box key="commit" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2} rowGap={0.3}>
+        <Box key="commit" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={gap.across.apart} rowGap={gap.down.near}>
           <Text>{`Commit ${commit.short}`}</Text>
           {centered(<Button key="copy-sha" label={model.isCopied ? say.card.copied : say.card.copyHash} dimColor onPress={press => on.copy(press.surface)} />)}
           {commit.url === null || commit.host === null ? null : <Link href={commit.url}>{say.card.openOn(commit.host)}</Link>}
