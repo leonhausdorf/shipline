@@ -119,7 +119,7 @@ export const en = {
     prClosed: (pr: number) => `PR #${pr} was closed without merging. How do we continue with this work?`,
     prMerged: (pr: number) => `PR #${pr} is already merged and there are newer changes. Please open a new PR for them.`,
     prConflict: (pr: number) => `PR #${pr} has merge conflicts. Please resolve them and run the tests again afterwards.`,
-    prRed: (pr: number) => `CI for PR #${pr} is failing. Please look at the failed checks and fix the cause.`,
+    prRed: (pr: number, failed: readonly string[]) => `CI for PR #${pr} is failing${failed.length === 0 ? '' : ` (${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ' …' : ''})`}. Please look at the failed checks and fix the cause.`,
     prChanges: (pr: number) => `The review of PR #${pr} requested changes. Please read the comments and address them.`,
     prBlocked: (pr: number) => `PR #${pr} is blocked from merging. What is missing (review, conflicts, checks)?`,
     continueTicket: (id: string, title: string) => `Please continue with ${id} (“${title}”). Read the issue and its comments first and tell me briefly what is open.`,
@@ -129,14 +129,15 @@ export const en = {
   /** What is left between an open PR and the merge: label and draft for the prompt. */
   merge: {
     /** Short for the band, where the title needs the room. */
-    word: { ready: 'Mark ready', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
-    action: { ready: 'Ready for review', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
+    word: { comments: 'Comments', ready: 'Mark ready', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
+    action: { comments: 'Address comments', ready: 'Ready for review', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
     prompt: {
+      comments: (pr: number, count: number) => `Please go through the ${count === 1 ? 'open comment' : `${count} open comments`} on PR #${pr}, address what is right and resolve what is done. Tell me where you disagree.`,
       ready: (pr: number) => `Please mark PR #${pr} as ready for review.`,
       update: (pr: number) => `PR #${pr} is behind its target branch. Please bring the branch up to date and run the tests again afterwards.`,
       review: () => '',
       merge: (pr: number) => `Please check that nothing is left open on PR #${pr}, then merge it.`,
-    } as Record<MergeNeed, (pr: number) => string>,
+    } as Record<MergeNeed, (pr: number, count: number) => string>,
   },
 
   action: {
@@ -260,6 +261,7 @@ export const en = {
       note: 'Claude comments the result on the ticket.',
       journal: 'Claude records the session in your notes.',
       merge: 'Claude merges the pull request into the target branch.',
+      comment: 'Claude goes through the open comments and addresses what is right.',
       pr: 'The draft becomes ready for review.',
       pull: 'Claude brings in what is new on the target branch.',
       review: 'Someone still has to approve the changes on GitHub.',
@@ -298,6 +300,10 @@ export const en = {
       pass: ['Passing', 'All automated checks have passed.'],
       fail: ['Failing', 'At least one automated check fails.'],
     } as Record<PrChecks, Pair>,
+    threads: (count: number) => `${count} open ${count === 1 ? 'comment' : 'comments'}`,
+    threadsShort: (count: number) => `${count} ${count === 1 ? 'comment' : 'comments'}`,
+    threadsMeaning: 'Not marked as resolved on GitHub yet.',
+    failed: (names: string, more: number) => `Failed: ${names}${more > 0 ? ` and ${more} more` : ''}.`,
     ci: (pr: number, state: PrChecks) => `CI for PR #${pr} ${{ pending: 'is running', pass: 'is passing', fail: 'is failing' }[state]}`,
     branch: (ticket: string) => `The branch belongs to ${ticket}`,
   },

@@ -291,15 +291,19 @@ type PrView = {
   isDraft?: boolean
   mergeStateStatus?: string
   reviewDecision?: string
-  statusCheckRollup?: ReadonlyArray<{ status?: string; conclusion?: string; state?: string }>
+  statusCheckRollup?: ReadonlyArray<{ status?: string; conclusion?: string; state?: string; /** Of a check run. */ name?: string; /** Of a commit status. */ context?: string }>
 }
 
+const isFailed = (check: { conclusion?: string; state?: string }): boolean => /FAILURE|ERROR|CANCELLED|TIMED_OUT/.test(`${check.conclusion ?? ''}${check.state ?? ''}`)
+/** Names come from the repository and go into a request: one line, not endless. */
+const checkName = (name: string): string => name.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 60)
+
 /** State and checks from `gh pr view --json state,isDraft,mergeStateStatus,statusCheckRollup`. */
-export function prStatus(view: PrView): { state: PrState; checks: PrChecks | null } {
+export function prStatus(view: PrView): { state: PrState; checks: PrChecks | null; failed?: string[] } {
   const checks = view.statusCheckRollup ?? []
   let rollup: PrChecks | null = null
   if (checks.length > 0) {
-    const failed = checks.some(c => /FAILURE|ERROR|CANCELLED|TIMED_OUT/.test(`${c.conclusion ?? ''}${c.state ?? ''}`))
+    const failed = checks.some(isFailed)
     const pending = checks.some(c => /QUEUED|IN_PROGRESS|PENDING|EXPECTED/.test(`${c.status ?? ''}${c.state ?? ''}`))
     rollup = failed ? 'fail' : pending ? 'pending' : 'pass'
   }
@@ -327,7 +331,18 @@ export function prStatus(view: PrView): { state: PrState; checks: PrChecks | nul
   } else if (view.reviewDecision === 'APPROVED') {
     state = 'approved'
   }
-  return { state, checks: rollup }
+  const failed = [...new Set(checks.filter(isFailed).map(c => checkName(c.name ?? c.context ?? '')))].filter(name => name !== '')
+  return { state, checks: rollup, ...(failed.length === 0 ? {} : { failed }) }
+}
+
+/** Open review threads from the answer of GitHub's GraphQL interface; undefined when it cannot be read. */
+export function openThreads(stdout: string): number | undefined {
+  try {
+    const answer = JSON.parse(stdout) as { data?: { repository?: { pullRequest?: { reviewThreads?: { nodes?: ReadonlyArray<{ isResolved?: boolean }> } } } } }
+    return answer.data?.repository?.pullRequest?.reviewThreads?.nodes?.filter(thread => thread.isResolved === false).length
+  } catch {
+    return undefined
+  }
 }
 
 /** Branches that are not worked on through a PR; a PR "from main" would be an old release. */

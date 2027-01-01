@@ -35,7 +35,7 @@ export function brokenOf(last: Last | null): ActKind | null {
 }
 
 /** An eye for the reviewer, otherwise the icon of what Git does. */
-const MERGE_ICON: Record<MergeNeed, FlowIcon> = { ready: 'pr', update: 'pull', review: 'review', merge: 'merge' }
+const MERGE_ICON: Record<MergeNeed, FlowIcon> = { comments: 'comment', ready: 'pr', update: 'pull', review: 'review', merge: 'merge' }
 
 /** What to do after a problem with the PR; the PR pill says which problem. */
 function prWord(progress: Progress): string {
@@ -47,7 +47,7 @@ function prWord(progress: Progress): string {
     case 'closed':
       return t().flow.clarify
     default:
-      return progress.pr?.checks === 'fail' ? t().action.fix : t().flow.clarify
+      return progress.pr?.checks === 'fail' ? t().action.fix : mergeNeed(progress.pr) === 'comments' ? t().merge.word.comments : t().flow.clarify
   }
 }
 
@@ -110,6 +110,9 @@ export function flowOf(view: View, progress: Progress, active: ActKind | null, s
     } else if (last.outcome === 'done' && ACTS[last.kind].mode === 'keep') {
       recent = { icon: last.kind, word: done, tone: 'done', hint: say.flow.last(done), mark: 'done' }
     }
+  }
+  if (view.isIdle && nextStep?.kind === 'merge') {
+    return { now: recent, next: stepNext('merge', nextStep.hint) }
   }
   if (view.isIdle) {
     return { now: recent, next: suggested }

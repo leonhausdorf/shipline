@@ -15,6 +15,10 @@ export type PullRequest = {
   state: PrState | null
   checks: PrChecks | null
   title?: string
+  /** Names of the failed checks, each once. */
+  failed?: string[]
+  /** Review threads nobody has resolved yet; absent while unknown. */
+  threads?: number
 }
 
 /** What has happened in this session on the way to shipping. */

@@ -8,7 +8,7 @@ import { fitDesktop } from './fit'
 import { activeOf, brokenOf, flowOf } from './flow'
 import { mergeNeed, viewOf } from './layout'
 import { liveFrom, planAfter } from './live'
-import { EMPTY, addTicket, isBaseBranch, kindsOf, prStatus, record, ticketIn } from './track'
+import { EMPTY, addTicket, isBaseBranch, kindsOf, openThreads, prStatus, record, ticketIn } from './track'
 import { GERMAN, useSettings } from './testing'
 
 useSettings(GERMAN)
@@ -62,6 +62,13 @@ describe('Edge cases', () => {
     const unknown = finished('open')
     expect(viewOf({ ...unknown, pr: { ...unknown.pr!, state: null, checks: null } }).isComplete).toBe(true)
     expect(mergeNeed(null)).toBe(null)
+    // Open comments come before the merge, also after an approval, and while a review is due.
+    for (const state of ['approved', 'review', 'draft', 'behind'] as const) {
+      const progress = shipped(state, 'pass')
+      expect(mergeNeed({ ...progress.pr!, threads: 2 })).toBe('comments')
+      expect(mergeNeed({ ...progress.pr!, threads: 0 })).not.toBe('comments')
+    }
+    expect(mergeNeed({ ...shipped('merged').pr!, threads: 2 })).toBe(null)
   })
 
   test('after a new change the normal flow counts again', async () => {
@@ -185,6 +192,28 @@ describe('Dynamics', () => {
     const fit = fitDesktop(98, { id: 7, title: 60, badges: [], hasPriority: true, status: 0, steps: 106 + 12 + 79 + 24, nextStep: 79 })
     expect(fit.title < 60 && fit.title > 40).toBe(true)
     expect(fit.steps).toBe('both')
+  })
+
+  test('open review comments: next step, request and after a restart', async () => {
+    const pr = { number: 389, repo: 'acme/shop', url: 'https://github.com/acme/shop/pull/389', state: 'approved' as PrState, checks: 'pass' as const, threads: 3 }
+    // Nothing done in this session yet: the comments still are the next step.
+    const fresh = { ...EMPTY, pr }
+    const view = viewOf(fresh)
+    expect(view.action.text).toBe('Kommentare klären')
+    expect(view.action.prompt).toContain('die 3 offenen Kommentare in PR #389')
+    expect(flowOf(view, fresh, null, null).next?.word).toBe('Kommentare')
+    // Blocked only because of the comments; a red CI comes first.
+    expect(viewOf({ ...fresh, pr: { ...pr, state: 'blocked' } }).action.text).toBe('Kommentare klären')
+    const red = viewOf({ ...fresh, pr: { ...pr, state: 'blocked', checks: 'fail', failed: ['lint', 'test (windows)', 'e2e', 'types'] } })
+    expect(red.action.text).toBe('CI-Fehler beheben')
+    expect(red.action.prompt).toContain('(lint, test (windows), e2e …)')
+    expect(viewOf({ ...fresh, pr: { ...pr, threads: 0 } }).action.text).toBe('')
+
+    const nodes = [{ isResolved: true }, { isResolved: false }, { isResolved: false }]
+    expect(openThreads(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } }))).toBe(2)
+    expect(openThreads('{}')).toBe(undefined)
+    expect(openThreads('no json')).toBe(undefined)
+    expect(prStatus({ state: 'OPEN', statusCheckRollup: [{ name: 'lint', conclusion: 'FAILURE' }, { name: 'lint', conclusion: 'FAILURE' }, { context: 'ci/x\ny', state: 'ERROR' }, { name: 'ok', conclusion: 'SUCCESS' }] }).failed).toEqual(['lint', 'ci/x y'])
   })
 
   test('commands in embedded texts do not count', async () => {

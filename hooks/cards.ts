@@ -3,13 +3,13 @@
 // Pure functions without $.
 
 import type { Badge, Deploy, Issue, IssueRow, Latest, PlanItem, PrState, PullRequest } from '../types'
-import { avatarSvg, badgeIcon, cardIcon, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
+import { TONE_FILL, avatarSvg, badgeIcon, cardIcon, cardSvg, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
 import type { Drawn } from './badges'
 import type { Flow, FlowMark } from './flow'
 import { cardGlyph, priorityIcon, statusColor, statusIcon, svg16 } from './icons'
 import { t } from './i18n'
 import { cutWords, plainText, shortDate } from './linear'
-import { prIcon } from './pr-icons'
+import { THREADS_PATH, prIcon } from './pr-icons'
 
 export type Section = {
   /** Svg in the icon column, 24 x 20 px. */
@@ -212,12 +212,22 @@ export function prCard(pr: PullRequest, state: PrState): Card {
   const say = t()
   const [word, meaning] = say.pr.meaning[state]
   const isOpen = state !== 'merged' && state !== 'closed'
+  const failed = pr.checks === 'fail' ? (pr.failed ?? []) : []
   return {
     sections: [
       { icon: prIcon(state), title: `#${pr.number} ${word}`, tag: 'Pull Request', text: meaning },
-      ...(isOpen && pr.checks !== null ? [{ icon: ciIcon(pr.checks), title: say.pr.ciCard[pr.checks][0], tag: 'CI', text: say.pr.ciCard[pr.checks][1] }] : []),
+      ...(isOpen && pr.checks !== null ? [{ icon: ciIcon(pr.checks), title: say.pr.ciCard[pr.checks][0], tag: 'CI', text: failed.length > 0 ? say.pr.failed(failed.slice(0, 3).join(', '), failed.length - 3) : say.pr.ciCard[pr.checks][1] }] : []),
     ],
     link: { href: pr.url, label: say.card.openInBrowser },
+  }
+}
+
+/** Review comments still open on the PR. */
+export function threadsCard(pr: PullRequest, count: number): Card {
+  const say = t()
+  return {
+    sections: [{ icon: cardSvg(THREADS_PATH, TONE_FILL.warning), title: say.pr.threads(count), tag: `PR #${pr.number}`, text: say.pr.threadsMeaning }],
+    link: { href: `${pr.url}/files`, label: say.card.openInBrowser },
   }
 }
 
