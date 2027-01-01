@@ -61,7 +61,7 @@
     "ticket_prefixes": {
       "type": "string",
       "title": "Other ticket prefixes",
-      "description": "Project keys from Jira or others, for example: SHOP, OPS. A connected YouTrack needs none. Only known prefixes count as tickets, so GPT-5 or UTF-8 do not.",
+      "description": "Project keys from Jira or others, for example: SHOP, OPS. A connected YouTrack or Jira needs none. Only known prefixes count as tickets, so GPT-5 or UTF-8 do not.",
       "default": ""
     },
     "ticket_url": {

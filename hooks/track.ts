@@ -40,6 +40,9 @@ const OTHER_PREFIXES = new Set<string>()
 /** Servers with unrecognizable names, such as claude.ai connectors: detected by their tools. */
 export const LINEAR_SERVERS = new Set<string>()
 export const YOUTRACK_SERVERS = new Set<string>()
+export const JIRA_SERVERS = new Set<string>()
+/** Project keys seen in Jira, each with the address its issues open at. */
+const JIRA_PROJECTS = new Map<string, string>()
 /** Project keys seen in YouTrack, each with the address its issues open at. */
 const YOUTRACK_PROJECTS = new Map<string, string>()
 /** Tickets seen in each system. While a team moves, INF can be a Linear team and a YouTrack project at once. */
@@ -60,6 +63,7 @@ export function configure(options: Readonly<Record<string, unknown>>): { hasTeam
   LINEAR_TEAMS.clear()
   OTHER_PREFIXES.clear()
   YOUTRACK_PROJECTS.clear()
+  JIRA_PROJECTS.clear()
   SEEN_IN_LINEAR.clear()
   SEEN_IN_YOUTRACK.clear()
   prefixesOf(options.linear_teams).forEach(key => LINEAR_TEAMS.add(key))
@@ -76,6 +80,20 @@ export function learnYouTrackIssues(issues: ReadonlyArray<{ id: string; url: str
     SEEN_IN_YOUTRACK.add(id)
     YOUTRACK_PROJECTS.set(id.replace(/-\d+$/, ''), url.endsWith(id) ? url.slice(0, -id.length) : '')
   }
+}
+
+/** Remembers the projects of these issues as Jira's. */
+export function learnJiraIssues(issues: ReadonlyArray<{ id: string; url: string }>): void {
+  issues.forEach(({ id, url }) => JIRA_PROJECTS.set(id.replace(/-\d+$/, ''), url.slice(0, -id.length)))
+}
+
+/** A ticket of a project seen in Jira, or of a key from the settings while Jira is connected. Linear and YouTrack keep their own keys. */
+export function isJiraTicket(ticket: string | null): ticket is string {
+  const key = ticket?.match(/^([A-Z][A-Z0-9]{1,9})-\d+$/)?.[1]
+  if (key === undefined || JIRA_SERVERS.size === 0 || LINEAR_TEAMS.has(key) || YOUTRACK_PROJECTS.has(key)) {
+    return false
+  }
+  return JIRA_PROJECTS.has(key) || OTHER_PREFIXES.has(key)
 }
 
 /** Has Linear returned this ticket in this session? */
@@ -107,16 +125,17 @@ export function learnServers(tools: readonly string[]): boolean {
       names.set(parts.server, (names.get(parts.server) ?? new Set()).add(parts.name))
     }
   }
-  let hasJira = false
   for (const [server, own] of names) {
     if (own.has('save_issue') && own.has('list_issue_statuses')) {
       LINEAR_SERVERS.add(server)
     } else if (own.has('get_issue_fields_schema') && own.has('log_work')) {
       YOUTRACK_SERVERS.add(server)
     }
-    hasJira ||= own.has('addCommentToJiraIssue')
+    if (own.has('searchJiraIssuesUsingJql') || own.has('addCommentToJiraIssue')) {
+      JIRA_SERVERS.add(server)
+    }
   }
-  return hasJira || LINEAR_SERVERS.size + YOUTRACK_SERVERS.size > 0
+  return LINEAR_SERVERS.size + YOUTRACK_SERVERS.size + JIRA_SERVERS.size > 0
 }
 
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
@@ -230,7 +249,7 @@ export function ticketIn(text: string, isCaseless = false): string | undefined {
   const source = isCaseless ? text.toUpperCase() : text
   for (const match of source.matchAll(GENERIC)) {
     const prefix = match[1] ?? ''
-    if (LINEAR_TEAMS.has(prefix) || OTHER_PREFIXES.has(prefix) || YOUTRACK_PROJECTS.has(prefix)) {
+    if (LINEAR_TEAMS.has(prefix) || OTHER_PREFIXES.has(prefix) || YOUTRACK_PROJECTS.has(prefix) || JIRA_PROJECTS.has(prefix)) {
       return `${prefix}-${match[2] ?? ''}`
     }
   }
@@ -258,7 +277,7 @@ export function ticketUrl(ticket: string, owner: string | null = null): string |
     if (LINEAR_TEAMS.has(linear[1]) && !isYouTrackTicket(ticket)) {
       return workspace === '' ? undefined : `${workspace}/issue/${ticket}`
     }
-    const base = YOUTRACK_PROJECTS.get(linear[1]) ?? ''
+    const base = YOUTRACK_PROJECTS.get(linear[1]) ?? JIRA_PROJECTS.get(linear[1]) ?? ''
     return otherUrl !== '' ? otherUrl.replace('{id}', ticket) : base === '' ? undefined : `${base}${ticket}`
   }
   const github = ticket.match(/^([\w.-]+)#(\d+)$/)

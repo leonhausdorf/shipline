@@ -340,9 +340,9 @@ export const en = {
     changes: (count: number) => `${count} ${count === 1 ? 'change' : 'changes'}`,
     taken: (commands: string) => `${commands} belongs to another plugin in this session.`,
     legend: 'Legend: ● grey done, ● yellow outdated, ● red failed, ○ open, ◌ running',
-    /** `youtrack`: null without a YouTrack connection, empty without an error. */
-    state: (isShown: boolean, layout: string, linear: string, youtrack: string | null) =>
-      `Band ${isShown ? 'shown' : 'hidden'}. Last drawn: ${layout || 'not yet'}. Linear: ${linear || 'not asked yet'}.${youtrack === null ? '' : ` YouTrack: ${youtrack || 'connected'}.`}`,
+    /** `youtrack`, `jira`: null without that connection, empty without an error. */
+    state: (isShown: boolean, layout: string, linear: string, youtrack: string | null, jira: string | null) =>
+      `Band ${isShown ? 'shown' : 'hidden'}. Last drawn: ${layout || 'not yet'}. Linear: ${linear || 'not asked yet'}.${youtrack === null ? '' : ` YouTrack: ${youtrack || 'connected'}.`}${jira === null ? '' : ` Jira: ${jira || 'connected'}.`}`,
     cleared: 'Band cleared.',
     updated: 'Band updated.',
   },

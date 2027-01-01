@@ -321,8 +321,8 @@ export const de: Messages = {
     changes: count => `${count} ${count === 1 ? 'Änderung' : 'Änderungen'}`,
     taken: commands => `${commands} gehört in dieser Sitzung einem anderen Plugin.`,
     legend: 'Legende: ● grau erledigt, ● gelb veraltet, ● rot fehlgeschlagen, ○ offen, ◌ läuft',
-    state: (isShown, layout, linear, youtrack) =>
-      `Band ${isShown ? 'eingeblendet' : 'ausgeblendet'}. Zuletzt gezeichnet: ${layout || 'noch nicht'}. Linear: ${linear || 'noch nicht abgefragt'}.${youtrack === null ? '' : ` YouTrack: ${youtrack || 'verbunden'}.`}`,
+    state: (isShown, layout, linear, youtrack, jira) =>
+      `Band ${isShown ? 'eingeblendet' : 'ausgeblendet'}. Zuletzt gezeichnet: ${layout || 'noch nicht'}. Linear: ${linear || 'noch nicht abgefragt'}.${youtrack === null ? '' : ` YouTrack: ${youtrack || 'verbunden'}.`}${jira === null ? '' : ` Jira: ${jira || 'verbunden'}.`}`,
     cleared: 'Band aufgeräumt.',
     updated: 'Band aktualisiert.',
   },

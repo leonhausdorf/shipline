@@ -12,9 +12,9 @@ A band above the Claude Code prompt that shows where your work stands and what i
 - **Suggests the next step.** Click it, and a ready-made request lands in your prompt. Nothing is sent until you press Enter.
 - **Shows the pull request** with its state and CI, including conflicts and requested changes.
 - **Shows deployments** from GitHub Actions, GitHub Deployments and Laravel Cloud.
-- **Knows your ticket.** With Linear or YouTrack connected you see title, status and priority. Hover over the number for a preview with the assignee and, from Linear, due date, release, sub-issues, the latest comment and what blocks it. For Linear tickets, `/ticket` opens a panel where you can search, comment and change the status.
+- **Knows your ticket.** With Linear, YouTrack or Jira connected you see title, status and priority. Hover over the number for a preview with the assignee and, from Linear, due date, release, sub-issues, the latest comment and what blocks it. For Linear tickets, `/ticket` opens a panel where you can search, comment and change the status.
 - **Explains every icon.** Hover over anything in the desktop app to see what it means. In VS Code, the **?** button opens the same explanations as a pane.
-- **Shows your issues beside the chat (VS Code).** **Issues** opens your open tickets from Linear and YouTrack, with a search. **Use** makes a ticket the active one and puts the request for it into the prompt.
+- **Shows your issues beside the chat (VS Code).** **Issues** opens your open tickets from Linear, YouTrack and Jira, with a search. **Use** makes a ticket the active one and puts the request for it into the prompt.
 
 ![Hovering over the next step explains that a test run failed and which request a click puts into the prompt](docs/next-step-en-light.png)
 
@@ -67,8 +67,8 @@ Everything is optional.
 | `language` | `auto` | `auto` follows Claude Code's own language setting: German for German, English for everything else. `en` and `de` set it. |
 | `tickets` | `auto` | `auto` asks for a ticket only when Linear, YouTrack or Jira is connected or you named ticket prefixes. `on` always asks, `off` never does. |
 | `linear_teams` | empty | Linear team keys such as `ABC, WEB`. Empty reads them from your Linear connection. |
-| `ticket_prefixes` | empty | Project keys from Jira or others, such as `SHOP, OPS`. A connected YouTrack needs none, shipline learns its keys from your open issues. Only known prefixes count as tickets, so `GPT-5` or `UTF-8` do not. |
-| `ticket_url` | empty | Where those tickets open, such as `https://example.atlassian.net/browse/{id}`. Set, it applies to YouTrack tickets too. |
+| `ticket_prefixes` | empty | Project keys from Jira or others, such as `SHOP, OPS`. A connected YouTrack or Jira needs none, shipline learns the keys from your open issues. Only known prefixes count as tickets, so `GPT-5` or `UTF-8` do not. |
+| `ticket_url` | empty | Where those tickets open, such as `https://example.atlassian.net/browse/{id}`. Set, it applies to YouTrack and Jira tickets too. |
 | `notes_tools` | empty | Tools that save session notes, such as `mcp__basic-memory__write_note`. Adds a notes step. `*` matches anything. |
 | `deployments` | on | Shows deployments. |
 
@@ -82,7 +82,7 @@ To follow your work, it looks at the following inside your session:
 - **Claude's tool calls and their results**, to notice edits, tests, commits, pushes, pull requests and tickets
 - **The names of your connected tools and Claude Code's language setting**
 
-The text itself is neither stored nor sent anywhere. Only what it finds is used: a ticket number is looked up in Linear or YouTrack, and a pull request on GitHub.
+The text itself is neither stored nor sent anywhere. Only what it finds is used: a ticket number is looked up in Linear, YouTrack or Jira, and a pull request on GitHub.
 
 On your machine it runs these commands, all of them read-only:
 
@@ -90,7 +90,7 @@ On your machine it runs these commands, all of them read-only:
 - `gh pr view`, `gh run list` and a `gh api graphql` query for pull request, CI and deployments, if you have the [GitHub CLI](https://cli.github.com)
 - `cloud deployment:list` in Laravel projects, if you have the Laravel Cloud CLI
 
-From YouTrack, if connected, it reads your open issues and the active ticket, and it never writes there. While the **Issues** pane is open, the list is read again every two minutes and after each answer.
+From YouTrack and Jira, if connected, it reads your open issues and the active ticket, and it never writes there. While the **Issues** pane is open, the list is read again every two minutes and after each answer.
 
 It reads Linear through the connection you already have in Claude Code: the ticket, and for the preview its latest comment, sub-issues, blocking tickets and cycle, again when the ticket changed or after five minutes. It writes to Linear only when you change a status or priority or send a comment in the ticket panel. Team keys and the workspace address are remembered on your machine.
 
@@ -104,8 +104,8 @@ The commands above reach GitHub and Laravel Cloud with the login you already hav
 | --- | --- |
 | No band | Run `/shipline`. It shows or hides the band and prints its state. After installing, start a new session or run `/reload-plugins`. |
 | No pull request or CI | Run `gh auth status` in your shell. shipline needs the GitHub CLI with a login. |
-| No ticket title or status | Check that Linear or YouTrack is connected in Claude Code. `/shipline` prints the last error. |
-| A ticket number is not recognized | Linear needs nothing for your teams' tickets. A connected YouTrack knows a project once one of your open issues is in it; otherwise, and for Jira, add the project key to `ticket_prefixes`. |
+| No ticket title or status | Check that Linear, YouTrack or Jira is connected in Claude Code. `/shipline` prints the last error. |
+| A ticket number is not recognized | Linear needs nothing for your teams' tickets. A connected YouTrack or Jira knows a project once one of your open issues is in it; otherwise add the project key to `ticket_prefixes`. |
 | No deployments | GitHub needs the GitHub CLI, Laravel Cloud needs its own CLI with a login. |
 
 More help is in the [docs](https://docs.hausdorf.dev/shipline/help).

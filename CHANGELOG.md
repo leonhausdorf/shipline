@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- Jira Cloud: with the Atlassian connector, the band shows title, status and priority of Jira tickets, and your open issues appear in the lists
 - More deployment commands are recognized: `vercel` alone, Railway, EAS, Firebase, SST, Serverless, CDK, kubectl, Terraform and Helm
 - Open review comments on the pull request: the band shows their number and suggests going through them before the merge, also in a new session
 - When CI is red, the card and the request name the checks that failed

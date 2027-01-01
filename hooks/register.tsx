@@ -55,6 +55,7 @@ import {
   LINEAR_SERVERS,
   LINEAR_TEAMS,
   SWITCH,
+  JIRA_SERVERS,
   YOUTRACK_SERVERS,
   addTicket,
   configure,
@@ -63,10 +64,12 @@ import {
   isLinear,
   isSeenInLinear,
   isTicketTool,
+  isJiraTicket,
   isYouTrackTicket,
   kindsOf,
   learnLinearIssues,
   learnServers,
+  learnJiraIssues,
   learnYouTrackIssues,
   normalize,
   openThreads,
@@ -82,6 +85,8 @@ import {
 import { themed } from './theme'
 import { drawBand, drawIssues, drawOverview } from './vscode'
 import type { Mark } from './vscode'
+import { JIRA_FIELDS, JIRA_PAGE, MY_JIRA_ISSUES, jiraKey, jiraPage, jiraSearch, jiraSites } from './jira'
+import type { JiraSite } from './jira'
 import { MY_ISSUES, YOUTRACK_FIELDS, YOUTRACK_PAGE, YOUTRACK_PAGES, youtrackPage } from './youtrack'
 
 const progress = atom({ plugin: 'shipline', key: 'progress' } as const, EMPTY)
@@ -117,6 +122,7 @@ const ticketsAtom = atom({ plugin: 'shipline', key: 'tickets' } as const, false)
 const serverAtom = atom({ plugin: 'shipline', key: 'server' } as const, null)
 const faultAtom = atom({ plugin: 'shipline', key: 'fault' } as const, null)
 const youtrackFaultAtom = atom({ plugin: 'shipline', key: 'youtrackFault' } as const, null)
+const jiraFaultAtom = atom({ plugin: 'shipline', key: 'jiraFault' } as const, null)
 
 const PANE = 'shipline-ticket'
 const LEGEND = 'shipline-icons'
@@ -515,6 +521,11 @@ async function learnYouTrack($: EngineInterface): Promise<void> {
     areProjectsKnown = false
     return
   }
+  await adoptNamed($)
+}
+
+/** New keys are known: a ticket named before counts now. */
+async function adoptNamed($: EngineInterface): Promise<void> {
   await setBranch($)
   const named = ticketIn(unmatched)
   if (named !== undefined) {
@@ -522,6 +533,65 @@ async function learnYouTrack($: EngineInterface): Promise<void> {
     await setTicket($, named)
   }
   later($)
+}
+
+// ---------- Jira ----------
+
+/** Sites each server can read; they do not change within a session. */
+const JIRA_SITES = new Map<string, JiraSite[]>()
+
+/** Searches every Jira site over the connection the person has in Claude Code. shipline never writes there. */
+async function jira($: EngineInterface, jql: string): Promise<ReturnType<typeof jiraPage>> {
+  let failure: unknown = new Error(t().linear.unreadable)
+  const pages: Array<ReturnType<typeof jiraPage>> = []
+  for (const server of JIRA_SERVERS) {
+    try {
+      const sites = JIRA_SITES.get(server) ?? jiraSites(payloadOf(await $.mcp.call(server, 'getAccessibleAtlassianResources', {})))
+      if (sites.length > 0) {
+        JIRA_SITES.set(server, sites)
+      }
+      for (const site of sites) {
+        try {
+          const page = jiraPage(payloadOf(await $.mcp.call(server, 'searchJiraIssuesUsingJql', { cloudId: site.id, jql, fields: JIRA_FIELDS, maxResults: JIRA_PAGE })), site)
+          learnJiraIssues(page.issues)
+          pages.push(page)
+        } catch (error) {
+          // A site without Jira, or without this ticket, answers with an error; another one may have it.
+          failure = error
+        }
+      }
+    } catch (error) {
+      failure = error
+    }
+  }
+  if (pages.length === 0) {
+    throw failure
+  }
+  return { issues: pages.flatMap(page => page.issues), hasMore: pages.some(page => page.hasMore) }
+}
+
+async function jiraRows($: EngineInterface, jql: string): Promise<{ rows: IssueRow[]; hasMore: boolean }> {
+  const { issues, hasMore } = await jira($, jql)
+  return { rows: issues.map(({ id, title, status, statusType, priority }) => ({ id, title, status, statusType, priority })), hasMore }
+}
+
+let isJiraKnown = false
+/** As with YouTrack: my open issues name the projects. */
+async function learnJira($: EngineInterface): Promise<void> {
+  if (isJiraKnown || JIRA_SERVERS.size === 0) {
+    return
+  }
+  isJiraKnown = true
+  try {
+    await jira($, MY_JIRA_ISSUES)
+    await update($, jiraFaultAtom, () => null)
+  } catch (error) {
+    // The next message tries again.
+    isJiraKnown = false
+    await update($, jiraFaultAtom, () => messageOf(error))
+    return
+  }
+  await adoptNamed($)
 }
 
 /** The session's tools tell which ticket systems are connected. */
@@ -540,11 +610,11 @@ const CONNECT_MS = [3_000, 5_000, 12_000, 30_000]
 
 /** Finds the connected ticket systems and learns their keys, again after each of `pauses` while one is missing. */
 function connect($: EngineInterface, pauses: readonly number[] = []): void {
-  void learnTools($).then(() => Promise.all([learnTeams($), learnYouTrack($)])).catch(() => undefined)
+  void learnTools($).then(() => Promise.all([learnTeams($), learnYouTrack($), learnJira($)])).catch(() => undefined)
   const [pause, ...rest] = pauses
   if (pause !== undefined) {
     $.clock.after(pause, () => {
-      if (LINEAR_SERVERS.size === 0 || YOUTRACK_SERVERS.size === 0) {
+      if (LINEAR_SERVERS.size === 0 || YOUTRACK_SERVERS.size === 0 || JIRA_SERVERS.size === 0) {
         connect($, rest)
       }
     })
@@ -625,6 +695,18 @@ async function refreshYouTrackIssue($: EngineInterface, ticket: string): Promise
   }
 }
 
+async function refreshJiraIssue($: EngineInterface, ticket: string): Promise<void> {
+  try {
+    const issue = (await jira($, jiraKey(ticket))).issues.find(one => one.id === ticket)
+    if (issue !== undefined && (await readProgress($)).ticket === ticket) {
+      await update($, issueAtom, () => issue)
+    }
+    await update($, jiraFaultAtom, () => null)
+  } catch (error) {
+    await update($, jiraFaultAtom, () => messageOf(error))
+  }
+}
+
 /** After a failed read: is the ticket missing, or is Linear down? It is missing if Linear never returned it but answers another call. */
 async function isMissingInLinear($: EngineInterface, ticket: string): Promise<boolean> {
   return !isSeenInLinear(ticket) && (await linear($, 'list_teams', { limit: 1 }).then(() => true, () => false))
@@ -635,6 +717,10 @@ async function refreshIssue($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
   if (isYouTrackTicket(ticket)) {
     await refreshYouTrackIssue($, ticket)
+    return
+  }
+  if (isJiraTicket(ticket)) {
+    await refreshJiraIssue($, ticket)
     return
   }
   if (!isLinearTicket(ticket)) {
@@ -746,7 +832,7 @@ async function loadPanel($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
   const issue = await read($, issueAtom)
   if (issue === null || issue.id !== ticket) {
-    await setPanel($, { busy: null, error: (isYouTrackTicket(ticket) ? await read($, youtrackFaultAtom) : await read($, faultAtom)) ?? t().panel.noData })
+    await setPanel($, { busy: null, error: (isYouTrackTicket(ticket) ? await read($, youtrackFaultAtom) : isJiraTicket(ticket) ? await read($, jiraFaultAtom) : await read($, faultAtom)) ?? t().panel.noData })
     return
   }
   try {
@@ -789,9 +875,11 @@ async function linearRows($: EngineInterface, query: string): Promise<{ rows: Is
 /** My open tickets, or those matching `query`, from every connected system. A failure only counts if none answers. */
 async function fetchRows($: EngineInterface, query: string): Promise<{ rows: IssueRow[]; hasMore: boolean }> {
   const hasYouTrack = YOUTRACK_SERVERS.size > 0
+  const hasJira = JIRA_SERVERS.size > 0
   const answers = await Promise.allSettled([
-    ...(LINEAR_SERVERS.size > 0 || !hasYouTrack ? [linearRows($, query)] : []),
+    ...(LINEAR_SERVERS.size > 0 || (!hasYouTrack && !hasJira) ? [linearRows($, query)] : []),
     ...(hasYouTrack ? [youtrackRows($, query === '' ? MY_ISSUES : query)] : []),
+    ...(hasJira ? [jiraRows($, jiraSearch(query))] : []),
   ])
   const found = answers.flatMap(answer => (answer.status === 'fulfilled' ? [answer.value] : []))
   const failed = answers.find(answer => answer.status === 'rejected')
@@ -886,7 +974,7 @@ async function openPanel($: EngineInterface): Promise<void> {
 
 async function pick($: EngineInterface, id: string): Promise<void> {
   await setTicket($, id)
-  if (isYouTrackTicket(id)) {
+  if (isYouTrackTicket(id) || isJiraTicket(id)) {
     // The panel edits Linear tickets only; here the ticket becomes active and the list stays.
     await refreshIssue($)
     return
@@ -1087,7 +1175,7 @@ export const register: Register = (on, options) => {
     const isHidden = await read($, hidden)
     await update($, hidden, () => !isHidden)
     return {
-      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '', YOUTRACK_SERVERS.size === 0 ? null : ((await read($, youtrackFaultAtom)) ?? ''))}`,
+      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '', YOUTRACK_SERVERS.size === 0 ? null : ((await read($, youtrackFaultAtom)) ?? ''), JIRA_SERVERS.size === 0 ? null : ((await read($, jiraFaultAtom)) ?? ''))}`,
     }
   })
 
@@ -1120,7 +1208,7 @@ export const register: Register = (on, options) => {
       await update($, lastAtom, current => (current !== null && current.kind === null ? null : current))
     }
     later($, true)
-    if (LINEAR_SERVERS.size === 0 || (!hasTeams && !areTeamsKnown) || (YOUTRACK_SERVERS.size > 0 && !areProjectsKnown)) {
+    if (LINEAR_SERVERS.size === 0 || (!hasTeams && !areTeamsKnown) || (YOUTRACK_SERVERS.size > 0 && !areProjectsKnown) || (JIRA_SERVERS.size > 0 && !isJiraKnown)) {
       // Connectors often connect only after startup.
       connect($)
     }
