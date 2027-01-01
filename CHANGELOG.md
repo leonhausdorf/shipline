@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- VS Code: the overview opens again when a ticket's description or comment contains inline code
 - The README names the oldest supported Claude Code, 2.1.335, and every change is tested with it
 - `/shipline` names Linear and YouTrack separately, so an error from YouTrack no longer shows up as one from Linear
 - The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken

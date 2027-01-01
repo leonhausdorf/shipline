@@ -57,10 +57,6 @@ const TITLE_MIN = 90
 
 const buttonWidth = (label: string): number => label.length * CHAR + BUTTON + GAP
 const widthOf = (marks: readonly Mark[]): number => marks.reduce((sum, mark) => sum + mark.one.width + GAP, 0)
-/** Preview text with its inline code in the monospaced face. */
-const runs = (text: string): RenderChildren =>
-  codeRuns(text).map((run, index) => (run.code ? <Text key={`code-${index}`} mono>{run.text}</Text> : run.text))
-
 /** One line as long as the title keeps a readable rest; it ends in "…" there. */
 export const isOneLine = (columns: number, fixed: number, title: number): boolean => columns * COLUMN - fixed >= Math.min(title * CHAR, TITLE_MIN)
 
@@ -209,6 +205,9 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
   const picture = (source: string, alt: string, width: number, height: number): RenderChildren =>
     Svg === undefined || source === '' ? null : <Svg source={themed(source)} alt={alt} width={width} height={height} />
 
+  /** Preview text with its inline code in the monospaced face. Here, because Text only exists once `ui` is known. */
+  const runs = (text: string): RenderChildren =>
+    codeRuns(text).map((part, index) => (part.code ? <Text key={`code-${index}`} mono>{part.text}</Text> : part.text))
   const centered = (button: RenderChildren): RenderChildren => <Box flexShrink={0}>{button}</Box>
   const section = (part: Card['sections'][number]): RenderChildren => (
     <Box flexDirection="row" alignItems="flex-start" columnGap={1}>
