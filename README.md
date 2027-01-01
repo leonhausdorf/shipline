@@ -4,7 +4,7 @@
 
 A band above the Claude Code prompt that shows where your work stands and what is left to ship it: ticket, pull request, CI, deployment and the next step.
 
-![The band in six situations: tests running, a failed test, agents and findings, an open pull request with running CI, everything merged, and without a ticket system](docs/states-en-light.png)
+![The band in eight situations: tests running, a failed test, agents and findings, an open pull request with running CI, waiting for review, approved and ready to merge, everything merged, and without a ticket system](docs/states-en-light.png)
 
 ## What it does
 
@@ -45,7 +45,7 @@ Built and tested with Claude Code 2.1.345 on Windows, for VS Code with extension
 ## Try it
 
 1. **See what is left.** Ask Claude to "fix the typo in the README". The band shows that the change is not checked or committed yet and suggests the next step.
-2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. Once the pull request is open, the band follows its CI.
+2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. Once the pull request is open, the band follows CI and review and suggests the merge when nothing stands in its way.
 3. **Work on a ticket.** With Linear connected, run `/ticket ABC-12` with a ticket of yours. You see title, status and comments, and can change the status right there. In VS Code, click **Issues** in the band and **Use** next to a ticket.
 
 The first two need a Git repository, and the pull request also needs the [GitHub CLI](https://cli.github.com). No extra account is needed for shipline itself.
