@@ -69,16 +69,17 @@ export const de: Messages = {
   },
 
   steps: {
-    label: { check: 'Prüfung', commit: 'Commit', push: 'Push', note: 'Ticket', journal: 'Notiz' },
+    label: { check: 'Prüfung', commit: 'Commit', push: 'Push', note: 'Ticket', journal: 'Notiz', merge: 'Merge' },
     hint: {
       check: 'Tests, Build, Lint oder Typprüfung',
       commit: 'Änderungen committet',
       push: 'gepusht oder PR angelegt',
       note: 'Kommentar oder Status im Ticket',
       journal: 'Sitzungsnotiz',
+      merge: 'geprüft und gemergt',
     },
-    next: { check: 'Prüfen', commit: 'Commit', push: 'Push', note: 'Kommentar', journal: 'Notiz' },
-    again: { check: 'Neu prüfen', commit: 'Neuer Commit', push: 'Nachpushen', note: 'Nachtragen', journal: 'Nachtragen' },
+    next: { check: 'Prüfen', commit: 'Commit', push: 'Push', note: 'Kommentar', journal: 'Notiz', merge: 'Mergen' },
+    again: { check: 'Neu prüfen', commit: 'Neuer Commit', push: 'Nachpushen', note: 'Nachtragen', journal: 'Nachtragen', merge: 'Mergen' },
     state: { open: 'offen', done: 'erledigt', stale: 'veraltet', failed: 'fehlgeschlagen', running: 'läuft' },
     verb: {
       check: { open: 'Prüfen', stale: 'Neu prüfen', failed: 'Fehler beheben' },
@@ -86,6 +87,7 @@ export const de: Messages = {
       push: { open: 'Pushen', stale: 'Nachpushen', failed: 'Push-Fehler beheben', running: 'CI läuft' },
       note: { open: 'Kommentieren', stale: 'Neu kommentieren', failed: 'Kommentar wiederholen' },
       journal: { open: 'Notiz schreiben', stale: 'Notiz ergänzen', failed: 'Notiz wiederholen' },
+      merge: { open: 'Mergen', running: 'Wartet auf Review' },
     },
   },
 
@@ -96,6 +98,7 @@ export const de: Messages = {
       push: 'Pushe bitte den Branch und öffne einen PR, falls es noch keinen gibt.',
       note: 'Schreib bitte Ergebnis und nächsten Schritt als Kommentar ins Ticket und setz den Status passend.',
       journal: 'Schreib bitte die Sitzungsnotiz.',
+      merge: 'Merge bitte den PR.',
     },
     repair: 'Sieh dir bitte die Ausgabe an, behebe die Ursache und versuch es dann erneut.',
     broken: what => `${what} fehlgeschlagen. Sieh dir bitte die Ausgabe an und behebe die Ursache.`,
@@ -111,6 +114,17 @@ export const de: Messages = {
     prBlocked: pr => `PR #${pr} ist für den Merge gesperrt. Was fehlt noch (Review, Konflikte, Checks)?`,
     continueTicket: (id, title) => `Mach bitte mit ${id} weiter („${title}“). Lies zuerst das Issue samt Kommentaren und sag mir kurz, was offen ist.`,
     startTicket: (id, title) => `Arbeite bitte an ${id} („${title}“). Lies zuerst das Issue samt Kommentaren und setz es auf In Progress.`,
+  },
+
+  merge: {
+    word: { ready: 'Freigeben', update: 'Aktualisieren', review: 'Wartet auf Review', merge: 'Mergen' },
+    action: { ready: 'Zum Review freigeben', update: 'Branch aktualisieren', review: 'Wartet auf Review', merge: 'Mergen' },
+    prompt: {
+      ready: pr => `Gib PR #${pr} bitte zum Review frei.`,
+      update: pr => `PR #${pr} liegt hinter dem Ziel-Branch. Bring den Branch bitte auf den neuesten Stand und lass die Tests danach nochmal laufen.`,
+      review: () => '',
+      merge: pr => `Schau bitte, ob bei PR #${pr} noch etwas offen ist, und merge ihn dann.`,
+    },
   },
 
   action: {
@@ -227,6 +241,10 @@ export const de: Messages = {
       push: 'Claude lädt die Commits auf den Server.',
       note: 'Claude schreibt das Ergebnis als Kommentar ins Ticket.',
       journal: 'Claude hält die Sitzung in deinen Notizen fest.',
+      merge: 'Claude merged den Pull Request in den Ziel-Branch.',
+      pr: 'Aus dem Entwurf wird ein PR, der geprüft werden kann.',
+      pull: 'Claude holt das Neue aus dem Ziel-Branch herein.',
+      review: 'Jemand muss die Änderungen auf GitHub noch freigeben.',
       fix: 'Claude sucht die Ursache und behebt sie.',
       ticket: 'Ohne Ticket lässt sich die Arbeit später nicht zuordnen.',
     },
@@ -237,6 +255,8 @@ export const de: Messages = {
       draft: 'Entwurf',
       open: 'Offen',
       review: 'In Prüfung',
+      approved: 'Freigegeben',
+      behind: 'Veraltet',
       changes: 'Änderungen',
       conflict: 'Konflikt',
       blocked: 'Blockiert',
@@ -247,6 +267,8 @@ export const de: Messages = {
       draft: ['Entwurf', 'Noch in Arbeit, nicht zur Prüfung freigegeben.'],
       open: ['offen', 'Wartet darauf, geprüft und gemergt zu werden.'],
       review: ['in Prüfung', 'Jemand soll die Änderungen noch ansehen.'],
+      approved: ['freigegeben', 'Die Prüfung ist durch, der Merge kann kommen.'],
+      behind: ['veraltet', 'Im Ziel-Branch gibt es Neues, das zuerst hinein muss.'],
       changes: ['Änderungen gewünscht', 'Die Prüfung hat Punkte gefunden, die noch zu ändern sind.'],
       conflict: ['Konflikt', 'Kollidiert mit dem Ziel-Branch und lässt sich so nicht mergen.'],
       blocked: ['blockiert', 'Eine Vorgabe des Repositorys verhindert den Merge.'],

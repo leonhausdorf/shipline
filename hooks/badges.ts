@@ -306,7 +306,11 @@ const FLOW_FILL: Record<FlowItem['tone'], string> = {
   missing: TONE_FILL.warning,
 }
 
-const textWidth = (text: string): number => [...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0)
+const textWidth = (text: string): number => {
+  const width = [...text].reduce((sum, ch) => sum + (CHAR_WIDTH[ch] ?? 7), 0)
+  // The font of macOS runs about 6 % wider than Segoe UI; short words fit into the margin, long ones would be cut off.
+  return text.length > 12 ? width * 1.06 : width
+}
 const at = (x: number, y: number, ink: string, icon: string, scale = 1): string =>
   `<g transform="translate(${x} ${y})${scale === 1 ? '' : ` scale(${scale})`}" ${marks(ink)}>${inked(icon, ink)}</g>`
 const label = (x: number, ink: string, text: string): string =>

@@ -4,7 +4,8 @@ import type { ActKind, Last, Progress } from '../types'
 import { ACTS, wordsOf } from './acts'
 import type { FlowIcon } from './badges'
 import { t } from './i18n'
-import type { StepKind, View } from './layout'
+import { mergeNeed } from './layout'
+import type { MergeNeed, StepKind, View } from './layout'
 import type { StepState } from './track'
 
 export type FlowTone = 'active' | 'done' | 'failed' | 'next' | 'missing'
@@ -33,6 +34,9 @@ export function brokenOf(last: Last | null): ActKind | null {
   return last !== null && last.kind !== null && last.outcome === 'failed' && ACTS[last.kind].mode === 'keep' ? last.kind : null
 }
 
+/** An eye for the reviewer, otherwise the icon of what Git does. */
+const MERGE_ICON: Record<MergeNeed, FlowIcon> = { ready: 'pr', update: 'pull', review: 'review', merge: 'merge' }
+
 /** What to do after a problem with the PR; the PR pill says which problem. */
 function prWord(progress: Progress): string {
   switch (progress.pr?.state) {
@@ -52,6 +56,10 @@ export function flowOf(view: View, progress: Progress, active: ActKind | null, s
   const say = t()
   const suggested: FlowItem | null = suggestion === null ? null : { icon: 'go', word: suggestion, tone: 'next', hint: suggestion }
   const stepNext = (kind: StepKind, hint: string): FlowItem => {
+    const need = kind === 'merge' ? mergeNeed(progress.pr) : null
+    if (need !== null) {
+      return { icon: MERGE_ICON[need], word: say.merge.word[need], tone: need === 'review' ? 'missing' : 'next', hint }
+    }
     const isStale = view.steps.find(step => step.kind === kind)?.state === 'stale'
     return { icon: kind, word: (isStale ? say.steps.again : say.steps.next)[kind], tone: 'next', hint }
   }

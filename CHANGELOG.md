@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- The band leads all the way to the merge: an open pull request is no longer "Done" once CI passes. It shows **Waiting for review**, then **Merge** as the next step, and **Done** after the merge. A draft suggests **Mark ready**, a branch behind its target **Update branch**
+- An approved pull request and an outdated branch have their own icon and explanation, and a review that comes in shows up without a new message
+
 ## 1.2.3
 
 - The ticket preview is as wide as the app lets a card be (360 px), description and comment are in body text size, and inline code in them shows as code

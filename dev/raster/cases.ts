@@ -18,6 +18,8 @@ type Case = {
   linearDown?: boolean
   acts?: string[]
   pr?: Record<string, unknown>
+  /** Comment and notes are written too, so only the pull request is left. */
+  isNoted?: boolean
   plan?: number
   live?: Record<string, unknown>
   /** Days from today: negative overdue, 0 today, positive later. */
@@ -78,6 +80,11 @@ export const CASES: Case[] = [
   { name: 'PR CI läuft', ticket: 'WEB-42', acts: DONE, pr: { statusCheckRollup: [{ status: 'IN_PROGRESS' }] }, description: DESCRIPTION, comments: COMMENTS, assignee: 'Mara Lindholt' },
   { name: 'PR Konflikt', ticket: 'WEB-42', acts: DONE, pr: { mergeStateStatus: 'DIRTY' } },
   { name: 'PR ohne Ticket', acts: DONE, pr: {} },
+  { name: 'PR wartet auf Review', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR freigegeben', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR hinter dem Ziel-Branch', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'BEHIND', reviewDecision: 'APPROVED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR Entwurf', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { isDraft: true, statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR gemergt', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { state: 'MERGED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
   {
     name: 'Claude meldet sich',
     ticket: 'WEB-42',
@@ -169,6 +176,10 @@ for (const one of CASES) {
         await $.tool.call({ tool: 'Bash', command: act.replace('!', '') })
         failing = false
       }
+    }
+    if (one.isNoted) {
+      await $.tool.call({ tool: 'mcp__claude_ai_Linear__save_comment', issueId: one.ticket, body: 'x' })
+      await $.tool.call({ tool: 'mcp__basic-memory__write_note', title: 'x' })
     }
     await turn()
     await settle()
