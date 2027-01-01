@@ -34,10 +34,11 @@ const settle = async (): Promise<void> => {
 }
 
 /** Engine with Linear, git and gh as mocks; notes what reaches prompt, panes and clipboard. */
-function engine(on: any, linear: { isDown: boolean } = { isDown: false }): { filled: string[]; opened: string[]; copied: string[] } {
+function engine(on: any, linear: { isDown: boolean } = { isDown: false }, youtrack: { isDown: boolean } = { isDown: false }): { filled: string[]; opened: string[]; copied: string[] } {
   const seen = { filled: [] as string[], opened: [] as string[], copied: [] as string[] }
   on('mcp.call', (_: unknown, e: any) => {
     if (e.server === 'youtrack') {
+      if (youtrack.isDown) return { value: { content: [{ type: 'text', text: 'YouTrack is resting' }], isError: true } }
       const query = String(e.args?.query)
       const issuesPage = query.startsWith('issue ID') ? [...YOUTRACK, NOT_MINE].filter(one => query.endsWith(one.id)) : YOUTRACK
       return { value: { content: [{ type: 'text', text: JSON.stringify({ issuesPage, hasNextPage: false }) }], isError: false } }
@@ -180,6 +181,23 @@ describe('VS Code', () => {
     expect(drawn).toContain('OPS-900')
     expect(drawn).not.toContain('Firewall prüfen')
     await ui.unmount()
+  })
+
+  test('/shipline names the system that failed', GERMAN, async ($, on) => {
+    const youtrack = { isDown: false }
+    engine(on, { isDown: false }, youtrack)
+    on('tool.list', () => ({ value: YOUTRACK_TOOLS }) as never)
+    on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as never)
+    const state = async (): Promise<string> => JSON.stringify(await $.command.run({ command: 'shipline', args: '' } as never))
+    await $.prompt.submit({ text: 'Bitte INF-7 ansehen' } as never)
+    await settle()
+    expect(await state()).toContain('YouTrack: verbunden.')
+    youtrack.isDown = true
+    await $.prompt.submit({ text: 'Jetzt NET-3' } as never)
+    await settle()
+    const failed = await state()
+    expect(failed).toContain('YouTrack: YouTrack is resting')
+    expect(failed).not.toContain('Linear: YouTrack is resting')
   })
 
   test('Issues leaves an open ticket panel and its search alone', GERMAN, async ($, on) => {
