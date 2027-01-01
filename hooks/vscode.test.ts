@@ -57,7 +57,9 @@ function engine(on: any, linear: { isDown: boolean } = { isDown: false }, youtra
   })
   on('process.run', (_: unknown, e: any) => {
     const line = (e.argv as string[]).join(' ')
-    const stdout = line.startsWith('gh pr view')
+    const stdout = line.startsWith('gh api graphql') && line.includes('reviewThreads')
+      ? JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false }, { isResolved: false }, { isResolved: true }] } } } } })
+      : line.startsWith('gh pr view')
       ? JSON.stringify({ number: 389, url: PR_URL, title: 'Suche', state: 'OPEN', isDraft: false })
       : line === 'git rev-parse HEAD' ? SHA : line.startsWith('git remote') ? 'https://github.com/acme/shop.git' : line.includes('--abbrev-ref') ? 'suche' : ''
     return { value: { exitCode: stdout === '' ? 1 : 0, stdout, stderr: '' } }
@@ -271,7 +273,7 @@ describe('VS Code', () => {
     const ui = await overview($)
     const tree = await ui.drawn()
     const drawn = JSON.stringify(tree)
-    for (const part of ['Legt diesen Auftrag ins Eingabefeld', 'Suche findet Umlaute nicht', 'Wer „Müller“ sucht', 'Mara Lindt', 'Index fehlt', '#389', '259fdb9', 'Auf GitHub öffnen', 'Auf Linear öffnen']) {
+    for (const part of ['Legt diesen Auftrag ins Eingabefeld', 'Suche findet Umlaute nicht', 'Wer „Müller“ sucht', 'Mara Lindt', 'Index fehlt', '#389', '2 offene Kommentare', '259fdb9', 'Auf GitHub öffnen', 'Auf Linear öffnen']) {
       expect(drawn).toContain(part)
     }
     expect(unsupported(tree)).toEqual([])

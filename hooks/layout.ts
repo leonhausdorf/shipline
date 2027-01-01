@@ -74,11 +74,17 @@ function pushState(progress: Progress): StepState {
   return pr.checks === 'pending' ? 'running' : own
 }
 
+const hasThreads = (pr: PullRequest | null): boolean => (pr?.threads ?? 0) > 0
+
 /** What is left between an open PR and the merge. */
-export type MergeNeed = 'ready' | 'update' | 'review' | 'merge'
+export type MergeNeed = 'comments' | 'ready' | 'update' | 'review' | 'merge'
 
 /** null: there is no open PR, or its state is not known yet. */
 export function mergeNeed(pr: PullRequest | null): MergeNeed | null {
+  // Open comments come first, also after an approval: a merge would bury them.
+  if (hasThreads(pr) && pr?.state !== null && pr?.state !== 'merged' && pr?.state !== 'closed') {
+    return 'comments'
+  }
   switch (pr?.state ?? null) {
     case null:
     case 'merged':
@@ -95,9 +101,9 @@ export function mergeNeed(pr: PullRequest | null): MergeNeed | null {
   }
 }
 
-/** Waiting for CI or for a reviewer is nothing Claude can do. */
+/** Waiting for CI or for a reviewer is nothing Claude can do; open comments are. */
 function mergeState(pr: PullRequest | null): StepState {
-  return pr?.checks === 'pending' || pr?.state === 'review' ? 'running' : 'open'
+  return !hasThreads(pr) && (pr?.checks === 'pending' || pr?.state === 'review') ? 'running' : 'open'
 }
 
 function toneOf(state: StepState): Tone {
@@ -151,7 +157,11 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
   })
   const isIdle = progress.edits === 0 && progress.commit === null && progress.push === null
   // A PR problem comes before everything; when idle only the PR counts.
-  const prStep = pr !== null && (push === 'failed' || (isIdle && push === 'running')) ? raw.find(step => step.kind === 'push') : undefined
+  const prStep =
+    pr === null ? undefined
+    : isIdle && push !== 'failed' && mergeNeed(pr) === 'comments' ? raw.find(step => step.kind === 'merge')
+    : push === 'failed' || (isIdle && push === 'running') ? raw.find(step => step.kind === 'push')
+    : undefined
   const nextStep = prStep ?? raw.find(step => step.state !== 'done')
   const steps = raw.map(step => ({ ...step, isNext: step === nextStep }))
   const branchHint = progress.branch !== null && progress.ticket !== null && progress.branch !== progress.ticket ? progress.branch : null
@@ -200,10 +210,14 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
       prompt = say.prompt.prConflict(pr.number)
     } else if (pr.checks === 'fail') {
       text = say.action.red
-      prompt = say.prompt.prRed(pr.number)
+      prompt = say.prompt.prRed(pr.number, pr.failed ?? [])
     } else if (pr.state === 'changes') {
       text = say.action.changes
       prompt = say.prompt.prChanges(pr.number)
+    } else if (pr.state === 'blocked' && hasThreads(pr)) {
+      // Many repositories only allow the merge once every comment is resolved.
+      text = say.merge.action.comments
+      prompt = say.merge.prompt.comments(pr.number, pr.threads ?? 0)
     } else if (pr.state === 'blocked') {
       text = say.action.blocked
       prompt = say.prompt.prBlocked(pr.number)
@@ -213,7 +227,7 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
   const need = mergeNeed(pr)
   if (following.kind === 'merge' && pr !== null && need !== null) {
     text = say.merge.action[need]
-    prompt = say.merge.prompt[need](pr.number)
+    prompt = say.merge.prompt[need](pr.number, pr.threads ?? 0)
     tone = need === 'review' ? 'warning' : tone
   }
   if (following.state === 'running') {

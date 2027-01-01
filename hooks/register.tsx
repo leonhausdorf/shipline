@@ -8,15 +8,15 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementTable, EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
 
-import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
+import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress, PullRequest } from '../types'
 import { viewOf } from './layout'
 import type { Parts, Tone, View, ViewStep } from './layout'
-import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, avatarSvg, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
+import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, THREADS_PATH, TONE_FILL, avatarSvg, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
 import { drawRow, drawRows } from './rows'
 import type { RowsModel } from './rows'
-import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
+import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, threadsCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card, Preview } from './cards'
 import { PR_COLOR, prIcon, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
@@ -69,6 +69,7 @@ import {
   learnServers,
   learnYouTrackIssues,
   normalize,
+  openThreads,
   prIn,
   prStatus,
   record,
@@ -303,6 +304,18 @@ const REVIEW_POLL_MS = 2 * 60_000
 let isPolling = false
 let polls = 0
 
+const THREADS = 'query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved}}}}}'
+
+/** Review comments still open; `gh pr view` does not know them. undefined: GitHub did not say. */
+async function readThreads($: EngineInterface, pr: PullRequest): Promise<number | undefined> {
+  const [owner, name] = (pr.repo ?? '').split('/')
+  if (owner === undefined || name === undefined) {
+    return undefined
+  }
+  const out = await run($, ['gh', 'api', 'graphql', '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${pr.number}`, '-f', `query=${THREADS}`])
+  return out === undefined ? undefined : openThreads(out)
+}
+
 /** Refresh the PR state: the known PR; if that one is done or none is known, the PR of the branch. */
 async function refreshPr($: EngineInterface): Promise<void> {
   const current = await readProgress($)
@@ -320,7 +333,11 @@ async function refreshPr($: EngineInterface): Promise<void> {
     if (found === undefined) {
       return
     }
-    const pr = { ...found, ...prStatus(view), title: (view.title ?? '').replace(/\s+/g, ' ') }
+    const status = prStatus(view)
+    const isOpen = status.state !== 'merged' && status.state !== 'closed'
+    // Unknown stays what it was for this PR, so a failed call does not hide comments.
+    const threads = !isOpen ? undefined : ((await readThreads($, found)) ?? (current.pr?.url === found.url ? current.pr.threads : undefined))
+    const pr: PullRequest = { ...found, ...status, title: (view.title ?? '').replace(/\s+/g, ' '), ...(threads === undefined ? {} : { threads }) }
     const ticket = ticketIn(pr.title)
     await change($, latest => {
       // The branch has changed in the meantime: the response no longer belongs here.
@@ -330,7 +347,7 @@ async function refreshPr($: EngineInterface): Promise<void> {
       const next = { ...latest, pr }
       return ticket !== undefined && latest.ticket === null ? addTicket(next, ticket) : next
     })
-    pollPr($, pr.state === 'merged' || pr.state === 'closed' ? null : pr.checks === 'pending' ? CI_POLL_MS : pr.state === 'review' ? REVIEW_POLL_MS : null)
+    pollPr($, pr.state === 'merged' || pr.state === 'closed' ? null : pr.checks === 'pending' ? CI_POLL_MS : pr.state === 'review' || (pr.threads ?? 0) > 0 ? REVIEW_POLL_MS : null)
   } catch {
     // Unreadable response from gh: the state stays as it was.
   }
@@ -1013,6 +1030,7 @@ function marksOf({ current, live, deploy, view, issue, pr, active, last, resume,
   const prState = pr !== null && pr.checks === 'fail' && pr.state === 'blocked' ? 'open' : (pr?.state ?? null)
   const git: Mark[] = [
     ...(pr === null || prState === null ? [] : [{ one: prPill(prState, pr.number, isPrOpen ? pr.checks : null), card: prCard(pr, prState) }]),
+    ...(pr === null || !isPrOpen || (pr.threads ?? 0) === 0 ? [] : [{ one: pillSvg(THREADS_PATH, String(pr.threads), TONE_FILL.warning, t().pr.threads(pr.threads ?? 0)), card: threadsCard(pr, pr.threads ?? 0) }]),
     ...(view.branchHint === null ? [] : [{ one: branchPill(view.branchHint), card: branchCard(view.branchHint, current.ticket) }]),
   ]
   // A deployment belongs to the state of the code and therefore sits on the left with PR and CI.
@@ -1628,6 +1646,7 @@ export const register: Register = (on, options) => {
     const details: Detail[] = [
       ...(issue === null ? [] : [{ text: issue.status, rank: 5 }, ...(issue.priority === 0 ? [] : [{ text: t().card.priorities[issue.priority] ?? '', rank: 6 }])]),
       ...(pr === null || pr.state === null ? [] : [{ text: `#${pr.number} ${pr.checks === 'fail' ? t().band.ciRed : t().pr.word[pr.state]}`, short: `#${pr.number}`, rank: isPrBroken ? 0 : 2 }]),
+      ...(pr === null || pr.state === 'merged' || pr.state === 'closed' || (pr.threads ?? 0) === 0 ? [] : [{ text: t().pr.threadsShort(pr.threads ?? 0), rank: 1 }]),
       ...(deploy === null ? [] : [{ text: t().deploy.short[deploy.state], rank: deploy.state === 'fail' ? 1 : 3 }]),
       ...live.badges.map(badge => ({ text: badge.label, rank: badge.tone === 'danger' ? 1 : 4 })),
       ...(view.branchHint === null ? [] : [{ text: t().band.branch(view.branchHint), rank: 1 }]),

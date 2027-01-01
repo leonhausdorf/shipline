@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- Open review comments on the pull request: the band shows their number and suggests going through them before the merge, also in a new session
+- When CI is red, the card and the request name the checks that failed
 - Status and chips of the ticket preview are no longer cut off on macOS
 - The ticket panel starts with the head of the hover card: status, priority, due date, blockers and release. The description follows right below, a long one folds, and mentions of other tickets are links
 - Choosing a ticket shows the same list as VS Code, with icons and in groups, on every surface
