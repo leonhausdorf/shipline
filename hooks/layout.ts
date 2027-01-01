@@ -1,11 +1,11 @@
 // What the band shows: steps, the one next action and how much of it fits the width.
 
-import type { Progress } from '../types'
+import type { Progress, PullRequest } from '../types'
 import { t } from './i18n'
 import { stateOf } from './track'
 import type { StepState } from './track'
 
-export type StepKind = 'check' | 'commit' | 'push' | 'note' | 'journal'
+export type StepKind = 'check' | 'commit' | 'push' | 'note' | 'journal' | 'merge'
 export type Tone = 'neutral' | 'warning' | 'danger' | 'accent' | 'success'
 
 export type ViewStep = { kind: StepKind; label: string; state: StepState; isNext: boolean; hint: string }
@@ -74,6 +74,32 @@ function pushState(progress: Progress): StepState {
   return pr.checks === 'pending' ? 'running' : own
 }
 
+/** What is left between an open PR and the merge. */
+export type MergeNeed = 'ready' | 'update' | 'review' | 'merge'
+
+/** null: there is no open PR, or its state is not known yet. */
+export function mergeNeed(pr: PullRequest | null): MergeNeed | null {
+  switch (pr?.state ?? null) {
+    case null:
+    case 'merged':
+    case 'closed':
+      return null
+    case 'draft':
+      return 'ready'
+    case 'behind':
+      return 'update'
+    case 'review':
+      return 'review'
+    default:
+      return 'merge'
+  }
+}
+
+/** Waiting for CI or for a reviewer is nothing Claude can do. */
+function mergeState(pr: PullRequest | null): StepState {
+  return pr?.checks === 'pending' || pr?.state === 'review' ? 'running' : 'open'
+}
+
 function toneOf(state: StepState): Tone {
   if (state === 'failed') {
     return 'danger'
@@ -106,6 +132,7 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
       hint: say.steps.hint.note,
     },
     { kind: 'journal', label: say.steps.label.journal, state: stateOf(progress.journal, progress.lastEdit), hint: say.steps.hint.journal },
+    { kind: 'merge', label: say.steps.label.merge, state: mergeState(pr), hint: say.steps.hint.merge },
   ]
   // Without a repository there is nothing to commit; after the merge without a ticket nothing is left to comment.
   const hasGit = progress.isRepo !== false || progress.commit !== null || progress.push !== null
@@ -116,6 +143,9 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
     }
     if (step.kind === 'journal') {
       return parts.journal
+    }
+    if (step.kind === 'merge') {
+      return mergeNeed(pr) !== null
     }
     return step.kind !== 'note' || progress.ticket !== null || (parts.tickets && !isShipped)
   })
@@ -179,10 +209,17 @@ export function viewOf(progress: Progress, parts: Parts = ALL): View {
       prompt = say.prompt.prBlocked(pr.number)
     }
   }
+  let tone = toneOf(following.state)
+  const need = mergeNeed(pr)
+  if (following.kind === 'merge' && pr !== null && need !== null) {
+    text = say.merge.action[need]
+    prompt = say.merge.prompt[need](pr.number)
+    tone = need === 'review' ? 'warning' : tone
+  }
   if (following.state === 'running') {
     prompt = ''
   }
-  return { ...base, isComplete: false, action: { text, tone: toneOf(following.state), prompt } }
+  return { ...base, isComplete: false, action: { text, tone, prompt } }
 }
 
 // ---------- Width ----------

@@ -6,7 +6,7 @@ import { badgeSvg, joinedStep, planBadge, progressIcon } from './badges'
 import { PLATFORMS, cloudState, isCurrent, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
 import { fitDesktop } from './fit'
 import { activeOf, brokenOf, flowOf } from './flow'
-import { viewOf } from './layout'
+import { mergeNeed, viewOf } from './layout'
 import { liveFrom, planAfter } from './live'
 import { EMPTY, addTicket, isBaseBranch, kindsOf, prStatus, record, ticketIn } from './track'
 import { GERMAN, useSettings } from './testing'
@@ -40,6 +40,30 @@ describe('Edge cases', () => {
     expect(text('open', 'pending')).toBe('CI läuft')
   })
 
+  test('an open PR is done only after the merge', async () => {
+    const finished = (state: PrState, checks: 'pass' | 'pending' | null = 'pass') => record(record(shipped(state, checks), 'note', true), 'journal', true)
+    const shown = (progress: Progress) => {
+      const view = viewOf(progress)
+      const { now, next } = flowOf(view, progress, null, null)
+      return [view.isComplete, view.action.text, view.action.prompt !== '', now?.word ?? null, next?.word ?? null, next?.tone ?? null]
+    }
+    const last = 'Notiert'
+    expect(shown(finished('review'))).toEqual([false, 'Wartet auf Review', false, last, 'Wartet auf Review', 'missing'])
+    expect(shown(finished('approved'))).toEqual([false, 'Mergen', true, last, 'Mergen', 'next'])
+    expect(shown(finished('open', null))).toEqual([false, 'Mergen', true, last, 'Mergen', 'next'])
+    expect(shown(finished('behind'))).toEqual([false, 'Branch aktualisieren', true, last, 'Aktualisieren', 'next'])
+    expect(shown(finished('draft'))).toEqual([false, 'Zum Review freigeben', true, last, 'Freigeben', 'next'])
+    expect(shown(finished('merged'))).toEqual([true, 'Fertig', false, 'Fertig', null, null])
+    // While CI runs, nothing suggests to merge.
+    expect(shown(finished('open', 'pending'))).toEqual([false, 'CI läuft', false, last, null, null])
+    // New work comes before the merge.
+    expect(viewOf(record(finished('approved'), 'edit', true)).action.text).toBe('Neu prüfen')
+    // Without gh the state stays unknown; then the push is the end, as before.
+    const unknown = finished('open')
+    expect(viewOf({ ...unknown, pr: { ...unknown.pr!, state: null, checks: null } }).isComplete).toBe(true)
+    expect(mergeNeed(null)).toBe(null)
+  })
+
   test('after a new change the normal flow counts again', async () => {
     const fixing = record(shipped('blocked', 'fail'), 'edit', true)
     expect(viewOf(fixing).action.text).toBe('Neu prüfen')
@@ -64,6 +88,10 @@ describe('Edge cases', () => {
     expect(prStatus({ state: 'OPEN', mergeStateStatus: 'DIRTY' }).state).toBe('conflict')
     expect(prStatus({ state: 'OPEN', mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: pass }).state).toBe('review')
     expect(prStatus({ state: 'OPEN', reviewDecision: 'CHANGES_REQUESTED', statusCheckRollup: pass }).state).toBe('changes')
+    expect(prStatus({ state: 'OPEN', mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', statusCheckRollup: pass }).state).toBe('approved')
+    expect(prStatus({ state: 'OPEN', mergeStateStatus: 'BEHIND', reviewDecision: 'APPROVED', statusCheckRollup: pass }).state).toBe('behind')
+    expect(prStatus({ state: 'OPEN', mergeStateStatus: 'BEHIND', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: pass }).state).toBe('review')
+    expect(prStatus({ state: 'OPEN', mergeStateStatus: 'BLOCKED', reviewDecision: 'APPROVED', statusCheckRollup: pass }).state).toBe('blocked')
     expect(prStatus({ state: 'OPEN', mergeStateStatus: 'BLOCKED', statusCheckRollup: [{ status: 'IN_PROGRESS' }] })).toEqual({ state: 'open', checks: 'pending' })
   })
 

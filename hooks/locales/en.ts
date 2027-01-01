@@ -1,7 +1,7 @@
 // English texts. This file defines the shape every other language has to match.
 
 import type { ActKind, BadgeIcon, Deploy, PrChecks, PrState } from '../../types'
-import type { StepKind } from '../layout'
+import type { MergeNeed, StepKind } from '../layout'
 import type { StepState } from '../track'
 
 type ByStep = Record<StepKind, string>
@@ -78,16 +78,17 @@ export const en = {
   },
 
   steps: {
-    label: { check: 'Checks', commit: 'Commit', push: 'Push', note: 'Ticket', journal: 'Notes' } as ByStep,
+    label: { check: 'Checks', commit: 'Commit', push: 'Push', note: 'Ticket', journal: 'Notes', merge: 'Merge' } as ByStep,
     hint: {
       check: 'Tests, build, lint or type check',
       commit: 'Changes committed',
       push: 'Pushed or PR opened',
       note: 'Comment or status on the ticket',
       journal: 'Session notes',
+      merge: 'Reviewed and merged',
     } as ByStep,
-    next: { check: 'Check', commit: 'Commit', push: 'Push', note: 'Comment', journal: 'Take notes' } as ByStep,
-    again: { check: 'Check again', commit: 'Commit again', push: 'Push again', note: 'Update ticket', journal: 'Update notes' } as ByStep,
+    next: { check: 'Check', commit: 'Commit', push: 'Push', note: 'Comment', journal: 'Take notes', merge: 'Merge' } as ByStep,
+    again: { check: 'Check again', commit: 'Commit again', push: 'Push again', note: 'Update ticket', journal: 'Update notes', merge: 'Merge' } as ByStep,
     state: { open: 'open', done: 'done', stale: 'outdated', failed: 'failed', running: 'running' } as Record<StepState, string>,
     verb: {
       check: { open: 'Run checks', stale: 'Check again', failed: 'Fix errors' },
@@ -95,6 +96,7 @@ export const en = {
       push: { open: 'Push', stale: 'Push again', failed: 'Fix push error', running: 'CI running' },
       note: { open: 'Comment', stale: 'Comment again', failed: 'Retry comment' },
       journal: { open: 'Write notes', stale: 'Update notes', failed: 'Retry notes' },
+      merge: { open: 'Merge', running: 'Waiting for review' },
     } as Record<StepKind, Partial<Record<StepState, string>>>,
   },
 
@@ -106,6 +108,7 @@ export const en = {
       push: 'Please push the branch and open a PR if there is none yet.',
       note: 'Please comment the result and the next step on the ticket and set its status accordingly.',
       journal: 'Please write the session notes.',
+      merge: 'Please merge the PR.',
     } as ByStep,
     repair: 'Please look at the output, fix the cause and then try again.',
     broken: (what: string) => `${what} failed. Please look at the output and fix the cause.`,
@@ -121,6 +124,19 @@ export const en = {
     prBlocked: (pr: number) => `PR #${pr} is blocked from merging. What is missing (review, conflicts, checks)?`,
     continueTicket: (id: string, title: string) => `Please continue with ${id} (“${title}”). Read the issue and its comments first and tell me briefly what is open.`,
     startTicket: (id: string, title: string) => `Please work on ${id} (“${title}”). Read the issue and its comments first and set it to In Progress.`,
+  },
+
+  /** What is left between an open PR and the merge: label and draft for the prompt. */
+  merge: {
+    /** Short for the band, where the title needs the room. */
+    word: { ready: 'Mark ready', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
+    action: { ready: 'Ready for review', update: 'Update branch', review: 'Waiting for review', merge: 'Merge' } as Record<MergeNeed, string>,
+    prompt: {
+      ready: (pr: number) => `Please mark PR #${pr} as ready for review.`,
+      update: (pr: number) => `PR #${pr} is behind its target branch. Please bring the branch up to date and run the tests again afterwards.`,
+      review: () => '',
+      merge: (pr: number) => `Please check that nothing is left open on PR #${pr}, then merge it.`,
+    } as Record<MergeNeed, (pr: number) => string>,
   },
 
   action: {
@@ -243,9 +259,13 @@ export const en = {
       push: 'Claude uploads the commits to the server.',
       note: 'Claude comments the result on the ticket.',
       journal: 'Claude records the session in your notes.',
+      merge: 'Claude merges the pull request into the target branch.',
+      pr: 'The draft becomes ready for review.',
+      pull: 'Claude brings in what is new on the target branch.',
+      review: 'Someone still has to approve the changes on GitHub.',
       fix: 'Claude looks for the cause and fixes it.',
       ticket: 'Without a ticket this work is hard to trace later.',
-    } as Record<StepKind | 'fix' | 'ticket', string>,
+    } as Record<StepKind | 'fix' | 'ticket' | 'pr' | 'pull' | 'review', string>,
   },
 
   pr: {
@@ -253,6 +273,8 @@ export const en = {
       draft: 'Draft',
       open: 'Open',
       review: 'In review',
+      approved: 'Approved',
+      behind: 'Outdated',
       changes: 'Changes',
       conflict: 'Conflict',
       blocked: 'Blocked',
@@ -263,6 +285,8 @@ export const en = {
       draft: ['draft', 'Still in progress, not ready for review.'],
       open: ['open', 'Waiting to be reviewed and merged.'],
       review: ['in review', 'Someone still has to look at the changes.'],
+      approved: ['approved', 'The review is done, it can be merged.'],
+      behind: ['outdated', 'The target branch has newer changes that have to come in first.'],
       changes: ['changes requested', 'The review found points that still need work.'],
       conflict: ['conflict', 'Clashes with the target branch and cannot be merged like this.'],
       blocked: ['blocked', 'A rule of the repository prevents the merge.'],

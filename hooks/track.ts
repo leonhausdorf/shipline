@@ -321,6 +321,11 @@ export function prStatus(view: PrView): { state: PrState; checks: PrChecks | nul
   } else if (view.mergeStateStatus === 'BLOCKED' && rollup !== 'pending') {
     // While checks are running, GitHub always reports BLOCKED; that is not a problem yet.
     state = 'blocked'
+  } else if (view.mergeStateStatus === 'BEHIND') {
+    // GitHub only says so when the repository wants the branch up to date before the merge.
+    state = 'behind'
+  } else if (view.reviewDecision === 'APPROVED') {
+    state = 'approved'
   }
   return { state, checks: rollup }
 }

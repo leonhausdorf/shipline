@@ -8,6 +8,8 @@ export const PR_COLOR: Record<PrState, string> = {
   draft: TONE_FILL.neutral,
   open: TONE_FILL.success,
   review: TONE_FILL.success,
+  approved: TONE_FILL.success,
+  behind: TONE_FILL.warning,
   changes: TONE_FILL.danger,
   conflict: TONE_FILL.danger,
   blocked: TONE_FILL.warning,
@@ -26,6 +28,9 @@ const PR_PATH: Partial<Record<PrState, string>> & { open: string } = {
 const PR_MARK: Partial<Record<PrState, string>> = {
   conflict: '<path d="M6 1.4 11 10.4H1Z"/><path d="M6 4.8v2.4M6 8.9v.1"/>',
   review: '<path d="M.9 6S2.7 2.6 6 2.6 11.1 6 11.1 6 9.3 9.4 6 9.4.9 6 .9 6Z"/><circle cx="6" cy="6" r="1.4"/>',
+  // A person with a check mark, and an arrow up to a line: the target branch is ahead.
+  approved: '<circle cx="4.6" cy="3.6" r="2.1"/><path d="M1 10.6c0-2.2 1.5-3.5 3.6-3.5.9 0 1.7.2 2.3.7M7.3 9.2l1.4 1.4 2.6-3"/>',
+  behind: '<path d="M2 1.4h8M6 10.8V4.2M3.2 7 6 4.2 8.8 7"/>',
   changes: '<path d="M2.2 1.6h7.6c.6 0 1 .4 1 1v4.8c0 .6-.4 1-1 1H6L3.4 10.6V8.4H2.2c-.6 0-1-.4-1-1V2.6c0-.6.4-1 1-1Z"/><path d="M4 5h4"/>',
   blocked: '<rect x="2.4" y="5.4" width="7.2" height="5.2" rx="1.2"/><path d="M4 5.4V3.8a2 2 0 0 1 4 0v1.6"/>',
 }

@@ -292,6 +292,8 @@ async function setBranch($: EngineInterface): Promise<void> {
 const PR_FIELDS = 'number,url,title,state,isDraft,mergeStateStatus,reviewDecision,statusCheckRollup'
 const CI_POLL_MS = 30_000
 const CI_POLLS_MAX = 90
+/** A review takes longer than CI, so it is looked up less often. */
+const REVIEW_POLL_MS = 2 * 60_000
 let isPolling = false
 let polls = 0
 
@@ -322,15 +324,15 @@ async function refreshPr($: EngineInterface): Promise<void> {
       const next = { ...latest, pr }
       return ticket !== undefined && latest.ticket === null ? addTicket(next, ticket) : next
     })
-    pollCi($, pr.checks === 'pending' && pr.state !== 'merged' && pr.state !== 'closed')
+    pollPr($, pr.state === 'merged' || pr.state === 'closed' ? null : pr.checks === 'pending' ? CI_POLL_MS : pr.state === 'review' ? REVIEW_POLL_MS : null)
   } catch {
     // Unreadable response from gh: the state stays as it was.
   }
 }
 
-/** While CI is running, check every 30 seconds; otherwise "CI running" would stay until the next message. */
-function pollCi($: EngineInterface, isPending: boolean): void {
-  if (!isPending) {
+/** While CI is running or a review is due, look again after `waitMs`; otherwise "CI running" would stay until the next message. null: nothing to wait for. */
+function pollPr($: EngineInterface, waitMs: number | null): void {
+  if (waitMs === null) {
     polls = 0
     return
   }
@@ -339,7 +341,7 @@ function pollCi($: EngineInterface, isPending: boolean): void {
   }
   isPolling = true
   polls += 1
-  $.clock.after(CI_POLL_MS, () => {
+  $.clock.after(waitMs, () => {
     isPolling = false
     void refreshPr($).catch(() => undefined)
   })
@@ -1203,6 +1205,10 @@ export const register: Register = (on, options) => {
           }
           return updated
         })
+      }
+      if (ran.deny === undefined && ran.isError !== true && acts.includes('merge')) {
+        // The band should say so right away, not only after the answer.
+        later($, true)
       }
       if (SWITCH.test(command)) {
         await setBranch($)

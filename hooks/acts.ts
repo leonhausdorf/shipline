@@ -100,7 +100,7 @@ export const ACTS: Record<ActKind, Act> = {
     icon: '<circle cx="2.8" cy="2.6" r="1.4"/><circle cx="2.8" cy="9.4" r="1.4"/><circle cx="9.2" cy="9.4" r="1.4"/><path d="M2.8 4v4M9.2 8V4.6C9.2 3.6 8.6 3 7.6 3H5.8M7.2 1.5 5.7 3l1.5 1.5"/>',
   },
   merge: {
-    mode: 'step', step: 'push',
+    mode: 'step', step: 'merge',
     icon: '<circle cx="2.8" cy="2.6" r="1.4"/><circle cx="2.8" cy="9.4" r="1.4"/><circle cx="9.4" cy="6.8" r="1.4"/><path d="M2.8 4v4M2.8 4c.4 1.9 2 2.8 5.2 2.8"/>',
   },
   branch: {
