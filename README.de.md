@@ -4,7 +4,7 @@
 
 Eine Leiste über dem Eingabefeld von Claude Code. Sie zeigt, wo deine Arbeit steht und was bis zum Abschluss fehlt: Ticket, Pull Request, CI, Deployment und der nächste Schritt.
 
-![Die Leiste in sechs Situationen: laufende Tests, ein fehlgeschlagener Test, Agenten und Befunde, ein offener Pull Request mit laufender CI, alles gemergt und ohne Ticketsystem](docs/states-de-light.png)
+![Die Leiste in acht Situationen: laufende Tests, ein fehlgeschlagener Test, Agenten und Befunde, ein offener Pull Request mit laufender CI, Warten auf das Review, freigegeben und bereit zum Mergen, alles gemergt, und ohne Ticketsystem](docs/states-de-light.png)
 
 ## Was sie macht
 
@@ -45,7 +45,7 @@ Braucht Claude Code ab 2.1.335; `claude --version` zeigt deine Version, mit eine
 ## Ausprobieren
 
 1. **Sehen, was fehlt.** Bitte Claude: „Korrigier den Tippfehler in der README“. Die Leiste zeigt, dass die Änderung noch nicht geprüft und committet ist, und schlägt den nächsten Schritt vor.
-2. **Mit Klicks fertig werden.** Klick auf den nächsten Schritt, etwa Tests, Commit oder Pull Request, lies den Auftrag im Eingabefeld und drück Enter. Ist der Pull Request offen, verfolgt die Leiste seine CI.
+2. **Mit Klicks fertig werden.** Klick auf den nächsten Schritt, etwa Tests, Commit oder Pull Request, lies den Auftrag im Eingabefeld und drück Enter. Ist der Pull Request offen, verfolgt die Leiste CI und Review und schlägt den Merge vor, sobald nichts mehr im Weg steht.
 3. **An einem Ticket arbeiten.** Ist Linear verbunden, ruf `/ticket ABC-12` mit einem deiner Tickets auf. Du siehst Titel, Status und Kommentare und kannst den Status gleich dort ändern. In VS Code auf **Issues** in der Leiste klicken und bei einem Ticket auf **Übernehmen**.
 
 Für die ersten beiden brauchst du ein Git-Repository, für den Pull Request auch die [GitHub CLI](https://cli.github.com). shipline selbst braucht kein eigenes Konto.

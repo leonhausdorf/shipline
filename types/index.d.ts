@@ -2,7 +2,7 @@
 export type Mark = { seq: number; ok: boolean }
 
 /** State of a pull request, in the colors GitHub uses for it. */
-export type PrState = 'draft' | 'open' | 'review' | 'changes' | 'conflict' | 'blocked' | 'merged' | 'closed'
+export type PrState = 'draft' | 'open' | 'review' | 'approved' | 'behind' | 'changes' | 'conflict' | 'blocked' | 'merged' | 'closed'
 
 /** Result of the checks of a pull request. */
 export type PrChecks = 'pending' | 'pass' | 'fail'
