@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- Status and chips of the ticket preview are no longer cut off on macOS
 - The ticket panel starts with the head of the hover card: status, priority, due date, blockers and release. The description follows right below, a long one folds, and mentions of other tickets are links
 - Choosing a ticket shows the same list as VS Code, with icons and in groups, on every surface
 - Narrow bands keep what matters: the terminal always shows the ticket number and a red CI, VS Code never needs more than two lines, and on the desktop the steps badge makes room for the title
