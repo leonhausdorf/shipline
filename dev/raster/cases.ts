@@ -18,6 +18,8 @@ type Case = {
   linearDown?: boolean
   acts?: string[]
   pr?: Record<string, unknown>
+  /** Open review comments on the pull request. */
+  threads?: number
   /** Comment and notes are written too, so only the pull request is left. */
   isNoted?: boolean
   plan?: number
@@ -82,6 +84,8 @@ export const CASES: Case[] = [
   { name: 'PR ohne Ticket', acts: DONE, pr: {} },
   { name: 'PR wartet auf Review', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
   { name: 'PR freigegeben', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR mit offenen Kommentaren', ticket: 'WEB-42', acts: DONE, isNoted: true, threads: 3, pr: { mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
+  { name: 'PR mit roter CI', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'BLOCKED', statusCheckRollup: ['lint', 'test (windows-latest)', 'e2e', 'types'].map(name => ({ name, conclusion: 'FAILURE' })) } },
   { name: 'PR hinter dem Ziel-Branch', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { mergeStateStatus: 'BEHIND', reviewDecision: 'APPROVED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
   { name: 'PR Entwurf', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { isDraft: true, statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
   { name: 'PR gemergt', ticket: 'WEB-42', acts: DONE, isNoted: true, pr: { state: 'MERGED', statusCheckRollup: [{ conclusion: 'SUCCESS' }] } },
@@ -147,6 +151,9 @@ for (const one of CASES) {
       const argv = JSON.stringify(e)
       const ok = (stdout: string) => ({ value: { exitCode: 0, stderr: '', stdout } })
       if (argv.includes('"gh"')) {
+        if (argv.includes('reviewThreads')) {
+          return ok(JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: Array.from({ length: one.threads ?? 0 }, () => ({ isResolved: false })) } } } } }))
+        }
         return one.pr
           ? ok(JSON.stringify({ number: 389, url: 'https://github.com/acme/web/pull/389', state: 'OPEN', title: 'Suche ignoriert Akzente', ...one.pr }))
           : { value: { exitCode: 1, stderr: 'no pull requests found', stdout: '' } }
