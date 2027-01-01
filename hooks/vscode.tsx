@@ -58,10 +58,6 @@ const TITLE_MIN = 90
 
 const buttonWidth = (label: string): number => label.length * CHAR + BUTTON + GAP
 const widths = (marks: readonly Mark[]): number[] => marks.map(mark => mark.one.width + GAP)
-/** Preview text with its inline code in the monospaced face. */
-const runs = (text: string): RenderChildren =>
-  codeRuns(text).map((run, index) => (run.code ? <Text key={`code-${index}`} mono>{run.text}</Text> : run.text))
-
 export type BandFit = { lines: 1 | 2; hasTasks: boolean; lead: number; own: number; title: number }
 
 /**
@@ -241,6 +237,9 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
   const picture = (source: string, alt: string, width: number, height: number): RenderChildren =>
     Svg === undefined || source === '' ? null : <Svg source={themed(source)} alt={alt} width={width} height={height} />
 
+  /** Preview text with its inline code in the monospaced face. Here, because Text only exists once `ui` is known. */
+  const runs = (text: string): RenderChildren =>
+    codeRuns(text).map((part, index) => (part.code ? <Text key={`code-${index}`} mono>{part.text}</Text> : part.text))
   const centered = (button: RenderChildren): RenderChildren => <Box flexShrink={0}>{button}</Box>
   const section = (part: Card['sections'][number]): RenderChildren => (
     <Box flexDirection="row" alignItems="flex-start" columnGap={1}>

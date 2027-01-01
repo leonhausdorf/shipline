@@ -8,7 +8,7 @@ const PR_URL = 'https://github.com/acme/shop/pull/389'
 const ISSUE = {
   id: 'ABC-12',
   title: 'Suche findet Umlaute nicht',
-  description: 'Wer „Müller“ sucht, findet nichts.',
+  description: 'Wer „Müller“ sucht, findet nichts. Siehe `search.ts`.',
   priority: { value: 2, name: 'High' },
   url: 'https://linear.app/acme/issue/ABC-12',
   status: 'In Progress',
@@ -275,6 +275,9 @@ describe('VS Code', () => {
       expect(drawn).toContain(part)
     }
     expect(unsupported(tree)).toEqual([])
+    // Inline code in the description is drawn on its own, without the backticks.
+    expect(drawn).toContain('search.ts')
+    expect(drawn.includes('`')).toBe(false)
     await ui.press({ key: 'insert' })
     expect(seen.filled.length).toBe(1)
     await ui.press({ key: 'copy-sha' })
