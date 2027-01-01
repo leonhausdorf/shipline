@@ -335,10 +335,14 @@ describe('Deployments', () => {
   })
 
   test('deploy commands, but not viewing them', async () => {
-    for (const command of ['bin/deploy', 'cd ~/x && bin/deploy all', 'bash scripts/deploy.sh', 'npm run deploy', 'npx vercel --prod', 'cloud deploy', "ssh web1 '/srv/deploy.sh'", 'gh workflow run deploy.yml']) {
+    for (const command of ['bin/deploy', 'cd ~/x && bin/deploy all', 'bash scripts/deploy.sh', 'npm run deploy', 'npx vercel --prod', 'cloud deploy', "ssh web1 '/srv/deploy.sh'", 'gh workflow run deploy.yml',
+      'vercel', 'vercel --yes', 'cd app && npx -y vercel && echo ok', 'railway up', 'eas build --platform ios', 'npx eas-cli submit -p ios', 'eas update --branch production', 'firebase deploy --only hosting',
+      'npx sst deploy --stage prod', 'serverless deploy', 'kubectl apply -f k8s/', 'kubectl -n shop rollout restart deploy/web', 'terraform -chdir=infra apply', 'helm upgrade --install web ./chart', 'kubectl apply --dry-run=none -f x']) {
       expect([command, startsDeploy(command)]).toEqual([command, true])
     }
-    for (const command of ['cat bin/deploy', 'ls deploy', 'cloud deployment:list', 'git commit -m "bin/deploy"', 'cloud deploy --help', "cat > x <<'E'\nbin/deploy\nE"]) {
+    for (const command of ['cat bin/deploy', 'ls deploy', 'cloud deployment:list', 'git commit -m "bin/deploy"', 'cloud deploy --help', "cat > x <<'E'\nbin/deploy\nE",
+      'vercel ls', 'vercel logs x', 'vercel --version', 'railway logs', 'eas build:list', 'eas update:list', 'firebase emulators:start', 'kubectl get pods', 'kubectl rollout status deploy/web',
+      'kubectl apply --dry-run=client -f x', 'terraform plan', 'helm list', 'helm upgrade web ./chart --dry-run', 'echo vercel', 'npm i -g vercel']) {
       expect([command, startsDeploy(command)]).toEqual([command, false])
     }
   })
