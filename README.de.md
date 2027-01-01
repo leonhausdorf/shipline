@@ -40,7 +40,7 @@ In der Desktop-App: auf **+** neben dem Eingabefeld klicken, dann **Plugins**, *
 
 In VS Code: im Befehlsmenü (`/`) der Claude-Code-Erweiterung **Manage plugins** öffnen, den Marketplace `leonhausdorf/shipline` hinzufügen und shipline installieren. Danach eine neue Sitzung starten.
 
-Gebaut und getestet mit Claude Code 2.1.345 unter Windows, für VS Code mit der Erweiterung 2.1.348. Die Desktop-App zeigt Icons und Erklärungen beim Zeigen, VS Code Icons, Knöpfe und Bereiche neben dem Chat, das Terminal dieselbe Leiste als Text. Der Eintrag im Rechtsklickmenü fehlt in VS Code; dort führt `/ticket ABC-12` zum Ticket.
+Braucht Claude Code ab 2.1.335; `claude --version` zeigt deine Version, mit einer älteren kann die Leiste fehlen. Gebaut und getestet mit 2.1.345 unter Windows, für VS Code mit der Erweiterung 2.1.348. Die Desktop-App zeigt Icons und Erklärungen beim Zeigen, VS Code Icons, Knöpfe und Bereiche neben dem Chat, das Terminal dieselbe Leiste als Text. Der Eintrag im Rechtsklickmenü fehlt in VS Code; dort führt `/ticket ABC-12` zum Ticket.
 
 ## Ausprobieren
 

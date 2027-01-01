@@ -4,6 +4,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 ## Unreleased
 
+- The README names the oldest supported Claude Code, 2.1.335, and every change is tested with it
 - `/shipline` names Linear and YouTrack separately, so an error from YouTrack no longer shows up as one from Linear
 - The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken
 - Only commands that really run count: `cat jest.config.js`, `npm install -D vitest`, a commit message about tests or `git push --dry-run` no longer tick off a step. More checks are recognized, among them Ruff, mypy, Biome, Deno, Gradle, Maven, Swift, Xcode, RSpec, Flutter, Make, Turborepo and Nx
