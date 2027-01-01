@@ -138,13 +138,22 @@ export function settleOwn(own: Deploy | null, found: readonly Deploy[], now: num
 }
 
 const START = String.raw`(?:^|&&|\|\||;|\n)\s*(?:\w+=\S+\s+)*`
+/** Runs a package without installing it: npx -y, pnpm dlx. */
+const RUNNER = String.raw`(?:(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+(?:dlx|exec))\s+(?:-\S+\s+)*)?`
+/** Options before the subcommand: -n shop, --context=prod, -chdir=infra. */
+const OPTIONS = String.raw`(?:-{1,2}[\w-]+(?:=\S+|\s+(?!-|(?:apply|rollout|set|upgrade)\b)[^\s;&|]+)?\s+)*`
 const DEPLOY = new RegExp(
   `${START}(?:` +
     [
       String.raw`(?:(?:bash|sh)\s+)?[^\s;&|]*\/deploy(?:\.sh)?`,
       String.raw`(?:bash|sh)\s+deploy(?:\.sh)?`,
       String.raw`(?:npm|pnpm|yarn|bun)\s+run\s+deploy(?::[\w-]+)?`,
-      String.raw`(?:npx\s+)?(?:vercel\s+(?:deploy|--prod)|netlify\s+deploy|wrangler\s+(?:pages\s+)?deploy)`,
+      // `vercel` alone deploys a preview; `vercel ls` and the like only look.
+      RUNNER + String.raw`(?:vercel(?:\s+deploy|(?=\s*(?:[;&|]|$)|\s+-))|netlify\s+deploy|wrangler\s+(?:pages\s+)?deploy)`,
+      RUNNER + String.raw`(?:(?:firebase|sst|serverless|sls|cdk)\s+deploy|railway\s+up|eas(?:-cli)?\s+(?:build|submit|update|deploy))`,
+      String.raw`kubectl\s+${OPTIONS}(?:apply|rollout\s+(?:restart|undo)|set\s+image)`,
+      String.raw`(?:terraform|tofu)\s+${OPTIONS}apply`,
+      String.raw`helm\s+${OPTIONS}upgrade`,
       String.raw`(?:cloud|fly|flyctl|forge|kamal|dep|(?:vendor\/bin\/)?dep)\s+deploy`,
       String.raw`(?:php\s+)?(?:vendor\/bin\/)?envoy\s+run\s+deploy`,
       String.raw`gh\s+workflow\s+run\s+\S*(?:deploy|ausliefer)\S*`,
@@ -157,5 +166,5 @@ const DEPLOY = new RegExp(
 /** Does the command start a deployment? Viewing, help and dry runs do not count. */
 export function startsDeploy(command: string): boolean {
   const plain = withoutText(command)
-  return DEPLOY.test(plain) && !/\s(?:--help|-h|--dry-run)(?:\s|$)/.test(plain)
+  return DEPLOY.test(plain) && !/\s(?:--help|-h|--version|-v|--dry-run(?:=(?!none)\S+)?)(?=[\s;&|]|$)/.test(plain)
 }
