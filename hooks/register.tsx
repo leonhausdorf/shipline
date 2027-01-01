@@ -109,6 +109,7 @@ const beatAtom = atom({ plugin: 'shipline', key: 'beat' } as const, 0)
 const ticketsAtom = atom({ plugin: 'shipline', key: 'tickets' } as const, false)
 const serverAtom = atom({ plugin: 'shipline', key: 'server' } as const, null)
 const faultAtom = atom({ plugin: 'shipline', key: 'fault' } as const, null)
+const youtrackFaultAtom = atom({ plugin: 'shipline', key: 'youtrackFault' } as const, null)
 
 const PANE = 'shipline-ticket'
 const LEGEND = 'shipline-icons'
@@ -186,6 +187,8 @@ let hasDeployments = true
 
 /** Last drawn width and level, for `/shipline`. */
 let lastLayout = ''
+/** Commands another plugin registered first, for `/shipline`. */
+let takenCommands: string[] = []
 
 // ---------- Appearance ----------
 
@@ -588,11 +591,11 @@ async function refreshYouTrackIssue($: EngineInterface, ticket: string): Promise
     const issue = (await youtrack($, `issue ID: ${ticket}`)).issues.find(one => one.id === ticket)
     if (issue !== undefined && (await readProgress($)).ticket === ticket) {
       await update($, issueAtom, () => issue)
-      await update($, faultAtom, () => null)
+      await update($, youtrackFaultAtom, () => null)
     }
     return issue !== undefined
   } catch (error) {
-    await update($, faultAtom, () => messageOf(error))
+    await update($, youtrackFaultAtom, () => messageOf(error))
     return false
   }
 }
@@ -718,7 +721,7 @@ async function loadPanel($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
   const issue = await read($, issueAtom)
   if (issue === null || issue.id !== ticket) {
-    await setPanel($, { busy: null, error: (await read($, faultAtom)) ?? t().panel.noData })
+    await setPanel($, { busy: null, error: (isYouTrackTicket(ticket) ? await read($, youtrackFaultAtom) : await read($, faultAtom)) ?? t().panel.noData })
     return
   }
   try {
@@ -946,7 +949,7 @@ function summary(current: Progress, parts: Parts): string {
   const steps = view.steps.map(step => `${glyph(step).text} ${step.label} ${say.steps.state[step.state]}`)
   const tickets = current.tickets.length > 0 ? current.tickets.join(', ') : say.command.noTicket
   return (
-    `${tickets}. ${view.action.text || say.command.noChange}. ${steps.join(', ')} (${say.command.changes(current.edits)}). ` + say.command.legend
+    `${tickets}. ${view.action.text || say.command.noChange}. ${steps.join(', ')} (${say.command.changes(current.edits)}). ` + say.command.legend + (takenCommands.length === 0 ? '' : ` ${say.command.taken(takenCommands.join(', '))}`)
   )
 }
 
@@ -1029,15 +1032,12 @@ export const register: Register = (on, options) => {
     if (!hasTeams) {
       known.teams?.forEach(key => LINEAR_TEAMS.add(key))
     }
-    await $.command.register({
-      name: 'shipline',
-      description: t().command.toggle,
-    })
-    await $.command.register({
-      name: 'ticket',
-      description: t().command.ticket,
-    })
-    await $.tool.register(BAND_SPEC)
+    takenCommands = []
+    for (const [name, description] of [['shipline', t().command.toggle], ['ticket', t().command.ticket]] as const) {
+      // Another plugin may have the name already; the band works without the command.
+      await $.command.register({ name, description }).catch(() => takenCommands.push(`/${name}`))
+    }
+    await $.tool.register(BAND_SPEC).catch(() => undefined)
     await setBranch($)
     later($, true)
     connect($, CONNECT_MS)
@@ -1056,7 +1056,7 @@ export const register: Register = (on, options) => {
     const isHidden = await read($, hidden)
     await update($, hidden, () => !isHidden)
     return {
-      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '')}`,
+      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '', YOUTRACK_SERVERS.size === 0 ? null : ((await read($, youtrackFaultAtom)) ?? ''))}`,
     }
   })
 

@@ -158,6 +158,36 @@ describe('Dynamics', () => {
     expect(kindsOf('Bash', { command: "git commit -F - <<'E'\nText\nE\ngit push" })).toEqual(['commit', 'push'])
   })
 
+  test('only commands that run count, not what is mentioned', async () => {
+    const kinds = (command: string) => kindsOf('Bash', { command }).join(',')
+    for (const command of [
+      'cat jest.config.js', 'grep -rn vitest package.json', 'npm install -D vitest', 'echo "git push later"', 'git log --grep="git commit"',
+      'git commit --dry-run', 'git push --dry-run', 'git push origin --delete old', 'git stash push', 'npx jest --version', 'npx eslint --init', 'ls vendor/bin/pest', 'echo \'npm test\' >> a.md',
+      'vendor/bin/dep deploy', 'npm run dev', 'make clean', 'ruff format .', 'npx prettier --write .', 'npm ci',
+    ]) {
+      expect([command, kinds(command)]).toEqual([command, ''])
+    }
+    expect(kinds('git commit -m "fix jest setup; npm test"')).toBe('commit')
+    expect(kinds('npm test 2>&1 | tail -5')).toBe('check')
+    expect(kinds("echo it\\'s && npm test && echo that\\'s it")).toBe('check')
+    expect(kinds('bash -c "npm test && git push"')).toBe('check,push')
+    expect(kinds('& "C:\\Program Files\\x\\claude.exe" plugin test .')).toBe('check')
+  })
+
+  test('checks of other languages and tools', async () => {
+    for (const command of [
+      'ruff check .', 'uv run ruff check .', 'mypy src', 'npx biome check', 'deno test', 'make test', './gradlew test', './gradlew :app:testDebugUnitTest', 'mvn -q test', 'swift test',
+      'xcodebuild -scheme App test', 'bundle exec rspec', 'flutter test', 'mix test', 'npx prettier --check .', 'just test', 'turbo run test', 'npx nx test app', 'python -m unittest', 'python3 -m pytest -q', 'tox', 'npm t',
+      'npm --prefix web run test', 'pnpm --filter app test', 'pnpm -r build', 'node_modules/.bin/jest', 'php vendor/bin/pest', 'vendor/bin/rector', 'vendor\\bin\\pest', 'CI=1 npx -y vitest run', 'timeout 60 npm test', '(cd web && npm test)',
+      'docker compose exec -T app php artisan test', './vendor/bin/sail artisan test', 'yarn jest', 'time cargo clippy', 'npm run test:unit',
+    ]) {
+      expect([command, kindsOf('Bash', { command }).join(',')]).toEqual([command, 'check'])
+    }
+    expect(kindsOf('Bash', { command: 'jj git push' })).toEqual(['push'])
+    expect(actsOf('Bash', { command: 'cat jest.config.js && npm run build' })).toEqual(['build'])
+    expect(['ruff check .', 'mypy src', './gradlew test', 'npm run test:e2e', 'npx prettier --check .', 'npm t'].flatMap(command => actsOf('Bash', { command }))).toEqual(['lint', 'types', 'test', 'e2e', 'check', 'test'])
+  })
+
   test('PR badge: icon and number, red CI as its own mark', GERMAN, async ($, on) => {
     on('tool.call', (() => ({ result: { stdout: 'https://github.com/a/b/pull/7' } })) as never)
     on('turn.complete', (() => ({ text: '' })) as never)

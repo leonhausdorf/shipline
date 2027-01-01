@@ -18,10 +18,10 @@ const drawn = async ($: any, surface: 'desktop' | 'terminal' = 'desktop'): Promi
   return text
 }
 /** What every session answers, without Linear and without a repository. */
-function host(on: any, tools: string[] = [], language?: string): void {
+function host(on: any, tools: string[] = [], language?: string, taken?: string): void {
   mock.clock(on)
   mock.store(on)
-  on('command.register', () => ({ value: { command: 'x' } }))
+  on('command.register', (_: unknown, e: { name: string }) => (e.name === taken ? { deny: `"/${taken}" refused: the plugin other registered it already` } : { value: { command: e.name } }))
   on('tool.register', (_: unknown, e: { name: string }) => ({ value: { tool: e.name } }))
   on('tool.list', () => ({ value: tools.map(name => ({ name, description: '', mcp: true })) }))
   on('settings.read', () => ({ value: language === undefined ? {} : { language } }))
@@ -68,6 +68,15 @@ describe('Language', () => {
 })
 
 describe('Without settings', () => {
+  test('starts although another plugin has /ticket, and /shipline says so', async ($: any, on: any) => {
+    host(on, [], undefined, 'ticket')
+    on('process.run', () => ({ value: { exitCode: 0, stdout: 'main', stderr: '' } }))
+    await $.session.start(START)
+    await $.tool.call({ tool: 'Edit', file_path: 'a.ts', old_string: 'a', new_string: 'b' })
+    expect(await drawn($)).toContain('Up next: Run checks')
+    expect(JSON.stringify(await $.command.run({ command: 'shipline', args: '' }))).toContain('/ticket belongs to another plugin')
+  })
+
   test('no ticket and no notes required, everything is done after the push', async ($: any, on: any) => {
     host(on)
     on('process.run', (_: unknown, e: unknown) => ({ value: JSON.stringify(e).includes('rev-parse') ? { exitCode: 0, stdout: 'main', stderr: '' } : { exitCode: 1, stdout: '', stderr: '' } }))
