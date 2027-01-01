@@ -364,6 +364,7 @@ export const en = {
   legend: {
     title: 'Icons in the band',
     marks: 'Marks on the corner',
+    states: 'Pull request',
     running: 'Running now',
     done: 'Worked',
     failed: 'Failed',

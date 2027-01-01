@@ -33,7 +33,8 @@ export type BandModel = {
   /** Title next to the badges; with `href` a link. */
   title: string
   titleHref: string | null
-  /** Tasks, pull request, branch and deployment: they sit before the title, as in the desktop app. */
+  /** Tasks, then pull request, branch and deployment: they sit before the title, as in the desktop app. */
+  tasks: readonly Mark[]
   lead: readonly Mark[]
   /** Claude's badges, after the title. */
   own: readonly Mark[]
@@ -56,17 +57,46 @@ const BUTTON = 18
 const TITLE_MIN = 90
 
 const buttonWidth = (label: string): number => label.length * CHAR + BUTTON + GAP
-const widthOf = (marks: readonly Mark[]): number => marks.reduce((sum, mark) => sum + mark.one.width + GAP, 0)
+const widths = (marks: readonly Mark[]): number[] => marks.map(mark => mark.one.width + GAP)
 /** Preview text with its inline code in the monospaced face. */
 const runs = (text: string): RenderChildren =>
   codeRuns(text).map((run, index) => (run.code ? <Text key={`code-${index}`} mono>{run.text}</Text> : run.text))
+
+export type BandFit = { lines: 1 | 2; hasTasks: boolean; lead: number; own: number; title: number }
+
+/**
+ * At most two lines: the ticket with its badges and the title, then the actions with Claude's badges.
+ * When even that is too narrow, Claude's last badges give way, then the tasks, then the last of the Git badges.
+ * Everything that is left out is still in the overview. Widths in px, each with its gap.
+ */
+export function fitBand(columns: number, parts: { front: number; buttons: number; title: number; tasks: readonly number[]; lead: readonly number[]; own: readonly number[] }): BandFit {
+  const sum = (list: readonly number[]): number => list.reduce((total, width) => total + width, 0)
+  const total = columns * COLUMN
+  /** A link cannot end in "…" by itself, so its text is cut to what fits. */
+  const chars = (room: number): number => Math.min(60, Math.max(8, Math.floor(room / CHAR)))
+  const all = { hasTasks: true, lead: parts.lead.length, own: parts.own.length }
+  if (isOneLine(columns, parts.front + parts.buttons + sum(parts.tasks) + sum(parts.lead) + sum(parts.own), parts.title)) {
+    return { lines: 1, ...all, title: chars(total - parts.front - parts.buttons - sum(parts.tasks) - sum(parts.lead) - sum(parts.own)) }
+  }
+  const hasTasks = isOneLine(columns, parts.front + sum(parts.tasks) + sum(parts.lead), parts.title)
+  let { lead, own } = all
+  // The first one is the pull request with its CI: it stays.
+  while (lead > 1 && !isOneLine(columns, parts.front + sum(parts.lead.slice(0, lead)), parts.title)) {
+    lead -= 1
+  }
+  while (own > 0 && parts.buttons + sum(parts.own.slice(0, own)) > total) {
+    own -= 1
+  }
+  const shown = sum(parts.lead.slice(0, lead)) + (hasTasks ? sum(parts.tasks) : 0)
+  return { lines: 2, hasTasks, lead, own, title: chars(total - parts.front - shown) }
+}
 
 /** One line as long as the title keeps a readable rest; it ends in "…" there. */
 export const isOneLine = (columns: number, fixed: number, title: number): boolean => columns * COLUMN - fixed >= Math.min(title * CHAR, TITLE_MIN)
 
 export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderElement {
   const { Box, Text, Button, Link, Svg } = ui
-  const { issue, ticket, url, flow, lead, own, title } = model
+  const { issue, ticket, url, flow, title } = model
   const say = t()
   const picture = (key: string, one: Drawn, height: number): RenderChildren => (
     <Svg key={key} source={themed(one.source)} alt={one.alt} width={one.width} height={height} />
@@ -81,10 +111,11 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
   // As in the desktop app: what happened is only an icon once there is a next step, the next step has the word.
   const step = now === null ? (next === null || canInsert ? null : flowBadge(next, 'next')) : next === null ? flowBadge(now, 'now') : canInsert ? { ...stepIcon(now), alt: `${say.flow.now}: ${now.hint}` } : joinedStep(now, next)
 
-  const fixed =
-    (before === null ? 0 : 16 + GAP) + (ticket === null ? 0 : ticket.length * CHAR + GAP) + (status === null ? 0 : 16 + GAP) + widthOf(lead) + widthOf(own) +
-    (step === null ? 0 : step.width + GAP) + (canInsert ? buttonWidth(next.word) : 0) + (model.hasIssues ? buttonWidth(say.issues.open) : 0) + buttonWidth(say.overview.open)
-  const wrap = isOneLine(model.columns, fixed, title.length) ? 'nowrap' : 'wrap'
+  const front = (before === null ? 0 : 16 + GAP) + (ticket === null ? 0 : ticket.length * CHAR + GAP) + (status === null ? 0 : 16 + GAP)
+  const buttons = (step === null ? 0 : step.width + GAP) + (canInsert ? buttonWidth(next.word) : 0) + (model.hasIssues ? buttonWidth(say.issues.open) : 0) + buttonWidth(say.overview.open)
+  const fit = fitBand(model.columns, { front, buttons, title: title.length, tasks: widths(model.tasks), lead: widths(model.lead), own: widths(model.own) })
+  const marks = [...(fit.hasTasks ? model.tasks : []), ...model.lead.slice(0, fit.lead)]
+  const ownMarks = model.own.slice(0, fit.own).map((mark, index) => picture(`own-${index}`, mark.one, BADGE_HEIGHT))
   const id = ticket === null ? null : <Text bold>{ticket}</Text>
   // VS Code pins every button to the top of its row; in a box of its own it sits in the middle like the badges.
   // dimColor is its quiet look, a gray badge; the default one is loud in the classic design.
@@ -95,24 +126,25 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
   )
 
   return (
-    <Box flexDirection="row" flexWrap={wrap} alignItems="center" columnGap={1} rowGap={0.3} width="100%">
-      <Box key="ticket" flexDirection="row" flexWrap={wrap} alignItems="center" columnGap={1} rowGap={0.3} flexGrow={1} flexShrink={1} minWidth={0}>
+    <Box flexDirection={fit.lines === 1 ? 'row' : 'column'} flexWrap="nowrap" alignItems={fit.lines === 1 ? 'center' : 'stretch'} columnGap={1} rowGap={0.3} width="100%">
+      <Box key="ticket" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1} flexGrow={1} flexShrink={1} minWidth={0}>
         {before === null ? null : picture('before', before, 16)}
         {id === null ? null : <Box key="id" flexShrink={0}>{url === undefined ? id : <Link href={url}>{id}</Link>}</Box>}
         {status === null ? null : picture('status', status, 16)}
-        {lead.map((mark, index) => picture(`lead-${index}`, mark.one, BADGE_HEIGHT))}
+        {marks.map((mark, index) => picture(`lead-${index}`, mark.one, BADGE_HEIGHT))}
         {title === '' ? null : (
           <Box key="title" flexShrink={1} minWidth={0}>
-            {model.titleHref !== null ? <Link href={model.titleHref}>{cut(title, 60)}</Link> : <Text bold={issue !== null} dimColor={issue === null} wrap="truncate">{title}</Text>}
+            {model.titleHref !== null ? <Link href={model.titleHref}>{cut(title, fit.title)}</Link> : <Text bold={issue !== null} dimColor={issue === null} wrap="truncate">{title}</Text>}
           </Box>
         )}
-        {own.map((mark, index) => picture(`own-${index}`, mark.one, BADGE_HEIGHT))}
+        {fit.lines === 1 ? ownMarks : null}
       </Box>
-      <Box key="flow" flexDirection="row" flexWrap={wrap} alignItems="center" columnGap={0.6} rowGap={0.3} flexShrink={0}>
+      <Box key="flow" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={0.6} flexShrink={0}>
         {step === null ? null : picture('step', step, BADGE_HEIGHT)}
         {canInsert ? button('insert', next.word, on.insert) : null}
         {model.hasIssues ? button('issues', say.issues.open, on.openIssues) : null}
         {button('overview', say.overview.open, on.openOverview)}
+        {fit.lines === 2 ? ownMarks : null}
       </Box>
     </Box>
   )

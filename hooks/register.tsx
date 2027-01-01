@@ -9,16 +9,17 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
 
 import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
-import { densityFor, titleRoom, viewOf } from './layout'
-import type { Density, Parts, Tone, View, ViewStep } from './layout'
+import { viewOf } from './layout'
+import type { Parts, Tone, View, ViewStep } from './layout'
 import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
 import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card, Preview } from './cards'
-import { PR_COLOR, prPath } from './pr-icons'
+import { PR_COLOR, prIcon, prPath } from './pr-icons'
 import { PLATFORMS, pickDeploy, readDeploy, settleOwn, startsDeploy } from './deploy'
-import { fitDesktop } from './fit'
+import { fitDesktop, fitTerminal } from './fit'
+import type { Detail } from './fit'
 import { commitOf } from './git'
 import { activeOf, brokenOf, flowOf } from './flow'
 import type { FlowItem } from './flow'
@@ -1457,6 +1458,7 @@ export const register: Register = (on, options) => {
         steps: step === null ? 0 : step.width + 8,
         nextStep: (following ?? now)?.width ?? 0,
         lead: lead.reduce((sum, badge) => sum + badge.one.width + 8, 0),
+        ...(status === null ? {} : { tasks: status.width + 8 }),
       })
       const shownStep = fit.steps === 'both' ? step : fit.steps === 'next' ? (following ?? now) : null
       lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, title ${fit.title}, badges ${fit.badges}/${badges.length}`
@@ -1484,7 +1486,7 @@ export const register: Register = (on, options) => {
         issue !== null || id === null || current.ticket === null
           ? null
           : withCard('ticket-id', url === undefined ? id : <Link href={url}>{id}</Link>, cardBody(ticketCard(current.ticket, null, url !== undefined))),
-        status === null ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan)), BADGE_HEIGHT),
+        status === null || !fit.hasTasks ? null : withCard('status', draw(status, 'status', BADGE_HEIGHT), cardBody(planCard(live.plan)), BADGE_HEIGHT),
         ...lead.map((badge, index) => withCard(`lead-${index}`, draw(badge.one, `lead-${index}`, BADGE_HEIGHT), cardBody(badge.card), BADGE_HEIGHT)),
       ].filter(item => item !== null)
       const hasLead = leadItems.length > 0
@@ -1594,7 +1596,8 @@ export const register: Register = (on, options) => {
           ticketIcon: issue !== null || (current.ticket === null && (pr !== null || !parts.tickets)) ? null : { source: TICKET_ICON(current.ticket === null && !view.isIdle ? DOT.warning : DOT.muted), alt: t().card.ticket, width: 16 },
           title: issue?.title ?? (current.ticket === null ? prTitle || (view.isIdle ? t().command.noChange : parts.tickets ? t().band.noTicket : '') : ''),
           titleHref: prTitle !== '' && pr !== null ? pr.url : null,
-          lead: [...tasks, ...git, ...deploys],
+          tasks,
+          lead: [...git, ...deploys],
           own,
           flow,
           prompt: action?.prompt ?? '',
@@ -1611,16 +1614,22 @@ export const register: Register = (on, options) => {
 
     // Terminal and other surfaces without Svg: the same information as text.
     const ticketText = current.ticket ?? (pr !== null ? `PR #${pr.number}` : parts.tickets ? t().band.noTicket : '')
-    const details = [
-      ...(issue === null ? [] : [issue.status, ...(issue.priority === 0 ? [] : [t().card.priorities[issue.priority] ?? ''])]),
-      ...(pr === null || pr.state === null ? [] : [`#${pr.number} ${pr.checks === 'fail' ? t().band.ciRed : t().pr.word[pr.state]}`]),
-      ...(deploy === null ? [] : [t().deploy.short[deploy.state]]),
-      ...live.badges.map(badge => badge.label),
-    ].join(' · ')
-    const extra = details.length + 1 + (action === null ? 0 : Math.max(0, action.label.length - view.action.text.length))
-    const density: Density = densityFor(view, ticketText, e.props.bodyColumns, false, extra)
-    const room = issue === null ? 0 : titleRoom(view, ticketText, e.props.bodyColumns, density, extra)
-    lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, ${density}`
+    const isPrBroken = pr !== null && (pr.checks === 'fail' || pr.state === 'conflict' || pr.state === 'changes')
+    const details: Detail[] = [
+      ...(issue === null ? [] : [{ text: issue.status, rank: 5 }, ...(issue.priority === 0 ? [] : [{ text: t().card.priorities[issue.priority] ?? '', rank: 6 }])]),
+      ...(pr === null || pr.state === null ? [] : [{ text: `#${pr.number} ${pr.checks === 'fail' ? t().band.ciRed : t().pr.word[pr.state]}`, rank: isPrBroken ? 0 : 2 }]),
+      ...(deploy === null ? [] : [{ text: t().deploy.short[deploy.state], rank: deploy.state === 'fail' ? 1 : 3 }]),
+      ...live.badges.map(badge => ({ text: badge.label, rank: badge.tone === 'danger' ? 1 : 4 })),
+      ...(view.branchHint === null ? [] : [{ text: t().band.branch(view.branchHint), rank: 1 }]),
+    ]
+    const fit = fitTerminal(e.props.bodyColumns, {
+      ticket: ticketText,
+      title: issue?.title ?? '',
+      details,
+      steps: view.isIdle || view.isComplete ? [] : view.steps.map(step => step.label),
+      action: action?.label ?? '',
+    })
+    lastLayout = `${e.surface}, ${e.props.bodyColumns} columns, title ${fit.title}, steps ${fit.steps}, details ${fit.details.length}/${details.length}`
     const ticketLabel = (
       <Text bold color={current.ticket === null && pr === null ? 'warning' : 'text'}>
         {ticketText}
@@ -1628,22 +1637,21 @@ export const register: Register = (on, options) => {
     )
     return (
       <Box flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={2} width="100%" overflow="hidden">
-        {density === 'narrow' ? null : (
+        {!fit.hasTicket ? null : (
           <Box key="ticket" flexDirection="row" columnGap={1} flexShrink={0}>
             {url === undefined ? ticketLabel : <Link href={url}>{ticketLabel}</Link>}
-            {room === 0 || issue === null ? null : <Button key="ticket-open" label={cut(issue.title, room)} plain onPress={() => openPanel($)} />}
-            {details === '' ? null : <Text dimColor>{details}</Text>}
-            {view.branchHint === null ? null : <Text dimColor>{t().band.branch(view.branchHint)}</Text>}
+            {fit.title === 0 || issue === null ? null : <Button key="ticket-open" label={cut(issue.title, fit.title)} plain onPress={() => openPanel($)} />}
+            {fit.details.length === 0 ? null : <Text dimColor>{fit.details.join(' · ')}</Text>}
           </Box>
         )}
-        {view.isIdle || view.isComplete ? null : (
+        {fit.steps === 'none' ? null : (
           <Box key="steps" flexDirection="row" columnGap={1} flexShrink={1} overflow="hidden">
             {view.steps.flatMap((step, index): RenderChildren[] => {
               const mark = glyph(step)
               return [
-                index === 0 || density !== 'full' ? null : <Text key={`c-${step.kind}`} dimColor>›</Text>,
+                index === 0 || fit.steps !== 'names' ? null : <Text key={`c-${step.kind}`} dimColor>›</Text>,
                 <Text key={`g-${step.kind}`} color={mark.color} dimColor={mark.dim}>{mark.text}</Text>,
-                density === 'full' ? <Text key={`l-${step.kind}`} bold={step.isNext} dimColor={!step.isNext}>{step.label}</Text> : null,
+                fit.steps === 'names' ? <Text key={`l-${step.kind}`} bold={step.isNext} dimColor={!step.isNext}>{step.label}</Text> : null,
               ]
             })}
           </Box>
@@ -1714,6 +1722,7 @@ export const register: Register = (on, options) => {
       ['blocked', 'missing', say.blocked],
       ['waiting', 'missing', say.waiting],
     ]
+    const states = Object.keys(t().pr.word) as PrState[]
     const ends: ReadonlyArray<[FlowItem['icon'], FlowItem['tone'], string]> = [
       ['finish', 'done', say.allDone],
       ['stop', 'missing', say.aborted],
@@ -1737,6 +1746,22 @@ export const register: Register = (on, options) => {
             })}
           </Box>
         ))}
+        <Box key="states" flexDirection="column">
+          <Text bold>{say.states}</Text>
+          {states.map(state => (
+            <Box key={state} flexDirection="row" alignItems="flex-start" columnGap={1}>
+              {Picture === null ? null : (
+                <Box flexShrink={0}>
+                  <Picture source={themed(prIcon(state))} alt="" width={16} height={16} />
+                </Box>
+              )}
+              <Box flexDirection="column" flexShrink={1}>
+                <Text>{t().pr.word[state]}</Text>
+                <Text dimColor>{t().pr.meaning[state][1]}</Text>
+              </Box>
+            </Box>
+          ))}
+        </Box>
         <Box key="ends" flexDirection="column">
           <Text bold>{say.other}</Text>
           {ends.map(([icon, tone, text]) => line({ icon, word: '', tone, hint: text }, text))}

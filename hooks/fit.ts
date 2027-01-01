@@ -1,4 +1,4 @@
-// What fits into the single line on the desktop. Pure function without $.
+// What fits into the single line, on the desktop and in the terminal. Pure functions without $.
 
 /**
  * CSS pixels, measured on a screenshot and divided by the app zoom (1.2).
@@ -28,11 +28,13 @@ export type DesktopParts = {
   nextStep: number
   /** Width of what is fixed on the left before the title (the Git badges), in px. */
   lead?: number
+  /** Width of the steps badge including its gap, if `status` contains one: it gives way to the title. */
+  tasks?: number
 }
-export type DesktopFit = { badges: number; title: number; hasPriority: boolean; steps: 'both' | 'next' | 'none' }
+export type DesktopFit = { badges: number; title: number; hasPriority: boolean; steps: 'both' | 'next' | 'none'; hasTasks: boolean }
 
 /**
- * The number always stays. In this order, these give way: trailing badges,
+ * The number always stays. In this order, these give way: trailing badges, the steps badge,
  * the title, the priority, the current step, the next one, and finally the first badge.
  */
 export function fitDesktop(columns: number, parts: DesktopParts): DesktopFit {
@@ -46,12 +48,84 @@ export function fitDesktop(columns: number, parts: DesktopParts): DesktopFit {
   const room = (badges: number): number => Math.floor((total - used(badges, parts.hasPriority, 'both') - BUTTON_PAD) / CHAR)
   for (let badges = parts.badges.length; badges >= Math.min(1, parts.badges.length); badges -= 1) {
     if (room(badges) >= Math.min(parts.title, badges > 1 ? 16 : 12)) {
-      return { badges, title: Math.min(parts.title, Math.max(0, room(badges))), hasPriority: parts.hasPriority, steps: 'both' }
+      return { badges, title: Math.min(parts.title, Math.max(0, room(badges))), hasPriority: parts.hasPriority, steps: 'both', hasTasks: true }
     }
   }
   const first = Math.min(1, parts.badges.length)
+  const withoutTasks = room(first) + Math.floor((parts.tasks ?? 0) / CHAR)
+  if (parts.tasks !== undefined && withoutTasks >= Math.min(parts.title, 12)) {
+    return { badges: first, title: Math.min(parts.title, withoutTasks), hasPriority: parts.hasPriority, steps: 'both', hasTasks: false }
+  }
   const tight: DesktopFit[] = (['both', 'next', 'none'] as const).flatMap(steps =>
-    [parts.hasPriority, false].map(hasPriority => ({ badges: first, title: 0, hasPriority, steps })),
+    [parts.hasPriority, false].map(hasPriority => ({ badges: first, title: 0, hasPriority, steps, hasTasks: true })),
   )
-  return tight.find(fit => used(fit.badges, fit.hasPriority, fit.steps) <= total) ?? { badges: 0, title: 0, hasPriority: false, steps: 'none' }
+  const found = tight.find(fit => used(fit.badges, fit.hasPriority, fit.steps) <= total)
+  if (found === undefined) {
+    return { badges: 0, title: 0, hasPriority: false, steps: 'none', hasTasks: true }
+  }
+  // Without the title there may be room for more badges again.
+  while (found.badges < parts.badges.length && used(found.badges + 1, found.hasPriority, found.steps) <= total) {
+    found.badges += 1
+  }
+  return found
+}
+
+// ---------- Terminal ----------
+
+/** One piece of text beside the ticket. The lower `rank`, the longer it stays; the order on screen is that of the list. */
+export type Detail = { text: string; rank: number }
+export type TerminalParts = {
+  ticket: string
+  title: string
+  details: readonly Detail[]
+  /** Names of the steps; empty when none are drawn. */
+  steps: readonly string[]
+  action: string
+}
+export type TerminalFit = { hasTicket: boolean; details: string[]; steps: 'names' | 'dots' | 'none'; title: number }
+
+/** Columns between the groups, and " · " between details. */
+const GROUP = 2
+const DOT_GAP = 3
+const TITLE_MIN = 12
+const TITLE_MAX = 80
+/** From this rank on a detail is only kept when the steps fit as well. */
+const MINOR = 2
+
+/**
+ * The action always stays. Then, as long as there is room: the ticket number, what is broken (rank 0 and 1),
+ * the steps as dots, the other details by rank, the names of the steps, and the title with at least 12 characters.
+ */
+export function fitTerminal(columns: number, parts: TerminalParts): TerminalFit {
+  // The spacer before the action has a gap of its own.
+  let left = columns - parts.action.length - GROUP
+  const take = (cells: number): boolean => {
+    if (cells > left) {
+      return false
+    }
+    left -= cells
+    return true
+  }
+  const hasTicket = parts.ticket === '' || take(parts.ticket.length + GROUP)
+  const kept = new Set<Detail>()
+  const keep = (wanted: (detail: Detail) => boolean): void => {
+    for (const detail of [...parts.details].filter(wanted).sort((a, b) => a.rank - b.rank)) {
+      if (hasTicket && take(detail.text.length + (kept.size === 0 ? 1 : DOT_GAP))) {
+        kept.add(detail)
+      }
+    }
+  }
+  keep(detail => detail.rank < MINOR)
+  const count = parts.steps.length
+  const hasDots = count > 0 && take(count * 2 - 1 + GROUP)
+  keep(detail => detail.rank >= MINOR)
+  // Each name brings a space, each step after the first also an arrow with its space.
+  const hasNames = hasDots && take(parts.steps.reduce((sum, name) => sum + name.length, 0) + count * 3 - 2)
+  const room = hasTicket ? Math.min(left - 1, TITLE_MAX) : 0
+  return {
+    hasTicket,
+    details: parts.details.filter(detail => kept.has(detail)).map(detail => detail.text),
+    steps: hasNames ? 'names' : hasDots ? 'dots' : 'none',
+    title: parts.title === '' || room < Math.min(TITLE_MIN, parts.title.length) ? 0 : Math.min(room, parts.title.length),
+  }
 }

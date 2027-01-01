@@ -166,12 +166,18 @@ describe('Dynamics', () => {
 
   test('width: the first badge stays longest', async () => {
     const parts = { id: 5, title: 60, badges: [95, 100, 55], hasPriority: true, status: 0, steps: 220, nextStep: 80 }
-    expect(fitDesktop(200, parts)).toEqual({ badges: 3, title: 60, hasPriority: true, steps: 'both' })
+    expect(fitDesktop(200, parts)).toEqual({ badges: 3, title: 60, hasPriority: true, steps: 'both', hasTasks: true })
     const narrow = fitDesktop(60, parts)
     expect(narrow.badges).toBe(1)
     expect(narrow.title).toBe(0)
     expect(fitDesktop(45, parts).steps).toBe('next')
     expect(fitDesktop(20, parts).badges).toBe(0)
+    // The steps badge gives way to the title; without a title the small badges use the room.
+    const busy = { id: 6, title: 29, badges: [], hasPriority: true, status: 62, steps: 120, nextStep: 80, lead: 90, tasks: 46 }
+    expect(fitDesktop(98, busy).hasTasks).toBe(true)
+    expect(fitDesktop(61, busy).hasTasks).toBe(false)
+    expect(fitDesktop(61, busy).title >= 12).toBe(true)
+    expect(fitDesktop(64, { ...busy, badges: [38, 38] })).toEqual({ badges: 2, title: 0, hasPriority: true, steps: 'both', hasTasks: true })
   })
 
   test('long title: the steps always fit too', async () => {

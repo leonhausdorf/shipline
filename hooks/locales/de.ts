@@ -342,6 +342,7 @@ export const de: Messages = {
   legend: {
     title: 'Icons im Band',
     marks: 'Zeichen an der Ecke',
+    states: 'Pull Request',
     running: 'Läuft gerade',
     done: 'Hat geklappt',
     failed: 'Ist fehlgeschlagen',
