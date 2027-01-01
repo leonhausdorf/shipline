@@ -1617,7 +1617,7 @@ export const register: Register = (on, options) => {
     const isPrBroken = pr !== null && (pr.checks === 'fail' || pr.state === 'conflict' || pr.state === 'changes')
     const details: Detail[] = [
       ...(issue === null ? [] : [{ text: issue.status, rank: 5 }, ...(issue.priority === 0 ? [] : [{ text: t().card.priorities[issue.priority] ?? '', rank: 6 }])]),
-      ...(pr === null || pr.state === null ? [] : [{ text: `#${pr.number} ${pr.checks === 'fail' ? t().band.ciRed : t().pr.word[pr.state]}`, rank: isPrBroken ? 0 : 2 }]),
+      ...(pr === null || pr.state === null ? [] : [{ text: `#${pr.number} ${pr.checks === 'fail' ? t().band.ciRed : t().pr.word[pr.state]}`, short: `#${pr.number}`, rank: isPrBroken ? 0 : 2 }]),
       ...(deploy === null ? [] : [{ text: t().deploy.short[deploy.state], rank: deploy.state === 'fail' ? 1 : 3 }]),
       ...live.badges.map(badge => ({ text: badge.label, rank: badge.tone === 'danger' ? 1 : 4 })),
       ...(view.branchHint === null ? [] : [{ text: t().band.branch(view.branchHint), rank: 1 }]),

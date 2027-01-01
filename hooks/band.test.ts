@@ -140,6 +140,10 @@ describe('Flow', () => {
     }
     expect(fitTerminal(52, parts).steps).toBe('dots')
     expect(fitTerminal(160, parts)).toEqual({ hasTicket: true, details: parts.details.map(one => one.text), steps: 'names', title: 29 })
+    // A pull request in good order shrinks to its number before it goes, and nothing less important takes its place.
+    const fine = { ...parts, details: [{ text: '#389 Freigegeben', short: '#389', rank: 2 }, { text: '3 Agenten', rank: 4 }], action: 'Mergen' }
+    expect(fitTerminal(38, fine).details).toEqual(['#389'])
+    expect(fitTerminal(28, fine).details).toEqual([])
     // Too narrow for anything but the action.
     expect(fitTerminal(20, parts)).toEqual({ hasTicket: false, details: [], steps: 'none', title: 0 })
   })

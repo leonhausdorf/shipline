@@ -72,8 +72,8 @@ export function fitDesktop(columns: number, parts: DesktopParts): DesktopFit {
 
 // ---------- Terminal ----------
 
-/** One piece of text beside the ticket. The lower `rank`, the longer it stays; the order on screen is that of the list. */
-export type Detail = { text: string; rank: number }
+/** One piece of text beside the ticket. The lower `rank`, the longer it stays, at last as `short`; the order on screen is that of the list. */
+export type Detail = { text: string; rank: number; short?: string }
 export type TerminalParts = {
   ticket: string
   title: string
@@ -107,12 +107,15 @@ export function fitTerminal(columns: number, parts: TerminalParts): TerminalFit 
     return true
   }
   const hasTicket = parts.ticket === '' || take(parts.ticket.length + GROUP)
-  const kept = new Set<Detail>()
+  const kept = new Map<Detail, string>()
   const keep = (wanted: (detail: Detail) => boolean): void => {
     for (const detail of [...parts.details].filter(wanted).sort((a, b) => a.rank - b.rank)) {
-      if (hasTicket && take(detail.text.length + (kept.size === 0 ? 1 : DOT_GAP))) {
-        kept.add(detail)
+      const text = [detail.text, detail.short ?? ''].find(one => one !== '' && hasTicket && take(one.length + (kept.size === 0 ? 1 : DOT_GAP)))
+      // Nothing less important in place of what does not fit.
+      if (text === undefined) {
+        return
       }
+      kept.set(detail, text)
     }
   }
   keep(detail => detail.rank < MINOR)
@@ -124,7 +127,7 @@ export function fitTerminal(columns: number, parts: TerminalParts): TerminalFit 
   const room = hasTicket ? Math.min(left - 1, TITLE_MAX) : 0
   return {
     hasTicket,
-    details: parts.details.filter(detail => kept.has(detail)).map(detail => detail.text),
+    details: parts.details.flatMap(detail => kept.get(detail) ?? []),
     steps: hasNames ? 'names' : hasDots ? 'dots' : 'none',
     title: parts.title === '' || room < Math.min(TITLE_MIN, parts.title.length) ? 0 : Math.min(room, parts.title.length),
   }
