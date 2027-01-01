@@ -35,8 +35,6 @@ const PR_MARK: Partial<Record<PrState, string>> = {
   blocked: '<rect x="2.4" y="5.4" width="7.2" height="5.2" rx="1.2"/><path d="M4 5.4V3.8a2 2 0 0 1 4 0v1.6"/>',
 }
 
-/** Open review comments: a speech bubble. */
-export const THREADS_PATH = '<path d="M2.2 1.6h7.6c.6 0 1 .4 1 1v4.8c0 .6-.4 1-1 1H6L3.4 10.6V8.4H2.2c-.6 0-1-.4-1-1V2.6c0-.6.4-1 1-1Z"/><path d="M4 4h4M4 6h2.4"/>'
 export const prPath = (state: PrState): string =>
   PR_MARK[state] ?? `<path transform="scale(0.75)" stroke="none" fill="#fff" d="${PR_PATH[state] ?? PR_PATH.open}"/>`
 export const prIcon = (state: PrState): string => cardSvg(prPath(state), PR_COLOR[state])
