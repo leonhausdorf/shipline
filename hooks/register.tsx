@@ -187,6 +187,8 @@ let hasDeployments = true
 
 /** Last drawn width and level, for `/shipline`. */
 let lastLayout = ''
+/** Commands another plugin registered first, for `/shipline`. */
+let takenCommands: string[] = []
 
 // ---------- Appearance ----------
 
@@ -947,7 +949,7 @@ function summary(current: Progress, parts: Parts): string {
   const steps = view.steps.map(step => `${glyph(step).text} ${step.label} ${say.steps.state[step.state]}`)
   const tickets = current.tickets.length > 0 ? current.tickets.join(', ') : say.command.noTicket
   return (
-    `${tickets}. ${view.action.text || say.command.noChange}. ${steps.join(', ')} (${say.command.changes(current.edits)}). ` + say.command.legend
+    `${tickets}. ${view.action.text || say.command.noChange}. ${steps.join(', ')} (${say.command.changes(current.edits)}). ` + say.command.legend + (takenCommands.length === 0 ? '' : ` ${say.command.taken(takenCommands.join(', '))}`)
   )
 }
 
@@ -1030,15 +1032,12 @@ export const register: Register = (on, options) => {
     if (!hasTeams) {
       known.teams?.forEach(key => LINEAR_TEAMS.add(key))
     }
-    await $.command.register({
-      name: 'shipline',
-      description: t().command.toggle,
-    })
-    await $.command.register({
-      name: 'ticket',
-      description: t().command.ticket,
-    })
-    await $.tool.register(BAND_SPEC)
+    takenCommands = []
+    for (const [name, description] of [['shipline', t().command.toggle], ['ticket', t().command.ticket]] as const) {
+      // Another plugin may have the name already; the band works without the command.
+      await $.command.register({ name, description }).catch(() => takenCommands.push(`/${name}`))
+    }
+    await $.tool.register(BAND_SPEC).catch(() => undefined)
     await setBranch($)
     later($, true)
     connect($, CONNECT_MS)

@@ -1,6 +1,7 @@
 // Pure classification of tool calls for shipline, without access to $.
 
 import type { Mark, PrChecks, PrState, Progress, PullRequest } from '../types'
+import { segmentsOf, stepOf } from './shell'
 
 export const EMPTY: Progress = {
   ticket: null,
@@ -123,10 +124,6 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 /** Memory, plans and settings are not code changes. */
 const NOT_CODE = /[\\/]\.claude[\\/](?!worktrees[\\/])|[\\/]memory[\\/]|MEMORY\.md$|[\\/]AppData[\\/]Local[\\/]Temp[\\/]/i
 
-const CHECK =
-  /\b(?:php\s+artisan\s+test|pest|phpunit|phpstan|larastan|pint|vendor[\\/]bin[\\/]\w+|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:test|lint|typecheck|type-check|check|build)(?::[\w-]+)?|vitest|jest|vue-tsc|tsc|eslint|playwright\s+test|cargo\s+(?:test|check|build)|go\s+(?:test|vet|build)|pytest|dotnet\s+(?:build|test)|alc(?:\.exe)?|composer\s+(?:run\s+)?(?:test|lint|ci|check|stan|analyse)|(?:next|vite|nuxt)\s+build|claude(?:\.exe)?\s+plugin\s+(?:test|validate))\b/i
-const COMMIT = /\bgit(?:\s+-[cC]\s+\S+)*\s+commit\b/i
-const PUSH = /\bgit(?:\s+-[cC]\s+\S+)*\s+push\b|\b(?:glab\s+mr|gh\s+pr)\s+create\b/i
 const GH_ISSUE_NOTE = /\bgh\s+issue\s+(?:comment|close|edit)\s+(\d+)\b/i
 const GH_PR_TOUCH = /\bgh\s+pr\s+(?:create|view|checkout|edit|ready|merge)\b/i
 export const SWITCH = /\bgit(?:\s+-[cC]\s+\S+)*\s+(?:checkout|switch)\b/i
@@ -192,16 +189,8 @@ export function kindsOf(tool: string, input: Readonly<Record<string, unknown>>):
   if (tool === 'Bash' || tool === 'PowerShell') {
     // A chain like `npm test && git commit && git push` counts for every step.
     const command = withoutText(String(input.command ?? ''))
-    const kinds: Kind[] = []
-    if (CHECK.test(command)) {
-      kinds.push('check')
-    }
-    if (COMMIT.test(command)) {
-      kinds.push('commit')
-    }
-    if (PUSH.test(command)) {
-      kinds.push('push')
-    }
+    const steps = new Set(segmentsOf(command).map(stepOf))
+    const kinds: Kind[] = (['check', 'commit', 'push'] as const).filter(kind => steps.has(kind))
     if (GH_ISSUE_NOTE.test(command)) {
       kinds.push('note')
     }

@@ -308,6 +308,7 @@ export const en = {
     noTicket: 'no ticket',
     noChange: 'No changes yet',
     changes: (count: number) => `${count} ${count === 1 ? 'change' : 'changes'}`,
+    taken: (commands: string) => `${commands} belongs to another plugin in this session.`,
     legend: 'Legend: ● grey done, ● yellow outdated, ● red failed, ○ open, ◌ running',
     /** `youtrack`: null without a YouTrack connection, empty without an error. */
     state: (isShown: boolean, layout: string, linear: string, youtrack: string | null) =>
