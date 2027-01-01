@@ -2,18 +2,20 @@
 // task. One line with a fixed order: ticket (and PR) on the left, the steps
 // as dots with arrows in the middle, the one next action on the right. Quiet
 // in the normal state (done is gray), loud only when outdated (yellow) or
-// failed (red); green only when finished. When space gets narrow, the step
-// names go first, then the ticket; the action stays.
+// failed (red); green only when finished. What goes first when space gets
+// narrow is in fit.ts.
 
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
+import type { ElementTable, EngineInterface, Register, RenderChildren, RenderSurface } from 'claude-code'
 
 import type { Deploy, Issue, IssueList, IssueRow, Panel, Last, PrState, Progress } from '../types'
 import { viewOf } from './layout'
 import type { Parts, Tone, View, ViewStep } from './layout'
-import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
+import { BADGE_HEIGHT, CHIP_HEIGHT, CI_MARK, TONE_FILL, avatarSvg, badgeSvg, deployBadge, deployPill, flowBadge, joinedStep, pillSvg, planBadge, PRESS_HEIGHT, pressable, splitPill, stepIcon } from './badges'
 import type { Drawn } from './badges'
 import { ACTS, ACT_GROUPS, actsOf, settledOf, wordsOf } from './acts'
+import { drawRow, drawRows } from './rows'
+import type { RowsModel } from './rows'
 import { badgeCard, branchCard, deployCard, noTicketCard, planCard, planRows, prCard, prTitleCard, stepCard, ticketCard, ticketPreview, titleCard } from './cards'
 import type { Card, Preview } from './cards'
 import { PR_COLOR, prIcon, prPath } from './pr-icons'
@@ -35,6 +37,9 @@ import {
   issueOf,
   issuesOf,
   payloadOf,
+  FOLD_AT,
+  foldText,
+  richText,
   shortDate,
   sortRows,
   startPrompt,
@@ -1018,6 +1023,11 @@ function marksOf({ current, live, deploy, view, issue, pr, active, last, resume,
   return { flow, git, deploys, own, tasks: issue === null ? [] : tasks }
 }
 
+/** Svg where it draws something. The terminal has the element as well, but shows an empty box. */
+function pictureOf(ui: object, surface: RenderSurface): ElementTable<'desktop'>['Svg'] | null {
+  return surface !== 'terminal' && 'Svg' in ui ? (ui as Pick<ElementTable<'desktop'>, 'Svg'>).Svg : null
+}
+
 // ---------- Hooks ----------
 
 export const register: Register = (on, options) => {
@@ -1704,7 +1714,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: LEGEND }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const { Box, Text } = ui
-    const Picture = 'Svg' in ui ? ui.Svg : null
+    const Picture = pictureOf(ui, e.surface)
     const line = (item: FlowItem, text: string): RenderChildren => {
       const icon = stepIcon(item)
       return (
@@ -1803,12 +1813,15 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Link, Input, Select, Markdown } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text, Button, Link, Input, Select, Markdown } = ui
+    const Picture = pictureOf(ui, e.surface)
+    const rowUi = { Box, Text, Button, Link, ...(Picture === null ? {} : { Svg: Picture }) }
     const panel = await read($, panelAtom)
+    const latest = await read($, latestAtom)
     const progressNow = await readProgress($)
     const loaded = await read($, issueAtom)
     const issue: Issue | null = loaded !== null && loaded.id === progressNow.ticket ? loaded : null
-    const width = Math.max(20, e.props.bodyColumns)
     const say = t().panel
     const { priorities } = t().card
 
@@ -1821,12 +1834,8 @@ export const register: Register = (on, options) => {
         <Text color="success">{panel.info}</Text>
       ) : null
 
-    const row = (item: IssueRow, prefix: string): RenderChildren => (
-      <Box key={`${prefix}-row-${item.id}`} flexDirection="column">
-        <Button key={`${prefix}-${item.id}`} label={cut(`${item.id} ${item.title}`, width - 4)} plain onPress={() => pick($, item.id)} />
-        <Text dimColor>{item.priority === 0 ? item.status : `${item.status}, ${priorities[item.priority]}`}</Text>
-      </Box>
-    )
+    const picture = (one: Drawn, height: number): RenderChildren => (Picture === null ? null : <Picture source={themed(one.source)} alt={one.alt} width={one.width} height={height} />)
+    const rows = (prefix: string): RowsModel => ({ active: progressNow.ticket, linkOf: id => ticketUrl(id), label: say.use, prefix })
 
     const others = progressNow.tickets.filter(id => id !== progressNow.ticket && isLinearTicket(id))
 
@@ -1839,7 +1848,7 @@ export const register: Register = (on, options) => {
           {panel.busy === null && panel.error === null && panel.rows?.length === 0 ? (
             <Text dimColor>{panel.query === '' ? say.noneAssigned : say.nothingFound}</Text>
           ) : null}
-          {panel.busy === null ? (panel.rows ?? []).map(item => row(item, 'pick')) : null}
+          {panel.busy === null ? drawRows(rowUi, panel.rows ?? [], rows('pick'), item => pick($, item.id)) : null}
           {others.length === 0 ? null : (
             <Box flexDirection="column">
               <Text bold>{say.mentioned}</Text>
@@ -1873,14 +1882,54 @@ export const register: Register = (on, options) => {
     const hasDetails = panel.of === issue.id
     const statuses = hasDetails && panel.statuses.includes(issue.status) ? panel.statuses : [issue.status]
     const openChildren = panel.children.filter(child => !['completed', 'canceled', 'duplicate'].includes(child.statusType))
+    const preview = ticketPreview(issue, latest, Date.now())
+    const description = richText(issue.description)
+    const isUnfolded = panel.unfolded === issue.id
     return (
       <Box flexDirection="column" rowGap={1}>
-        <Box flexDirection="column">
-          {issue.url === '' ? <Text dimColor>{issue.id}</Text> : <Link href={issue.url}>{say.openInLinear(issue.id)}</Link>}
+        {/* The head of the hover card: what it is, where it stands, what stops it. */}
+        <Box key="head" flexDirection="column" rowGap={0.4}>
+          {Picture === null ? (
+            <Text dimColor>{[issue.id, issue.status, ...(issue.priority === 0 ? [] : [priorities[issue.priority] ?? ''])].join(' · ')}</Text>
+          ) : (
+            <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+              {preview.head.priority === '' ? null : picture({ source: preview.head.priority, alt: `${t().card.priority}: ${priorities[issue.priority] ?? ''}`, width: 16 }, 16)}
+              <Text dimColor>{issue.id}</Text>
+              {picture(preview.head.status, 17)}
+            </Box>
+          )}
           <Text bold>{issue.title}</Text>
-          {progressNow.pr === null ? null : <Link href={progressNow.pr.url}>{say.openPr(progressNow.pr.number)}</Link>}
+          {Picture === null ? (
+            <Text dimColor>{preview.chips.map(chip => chip.alt).join(' · ')}</Text>
+          ) : (
+            <Box flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={0.3}>
+              {preview.chips.map(chip => picture(chip, CHIP_HEIGHT))}
+            </Box>
+          )}
+          <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
+            {issue.url === '' ? null : <Link href={issue.url}>{say.openInLinear(issue.id)}</Link>}
+            {progressNow.pr === null ? null : <Link href={progressNow.pr.url}>{say.openPr(progressNow.pr.number)}</Link>}
+          </Box>
         </Box>
         {message}
+        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
+          <Button key="start" label={say.toPrompt} variant="primary" onPress={() => toPrompt($, startPrompt(issue))} />
+          <Button key="choose" label={say.switch} onPress={() => loadRows($, '')} />
+          <Button key="reload" label={say.reload} onPress={() => loadPanel($)} />
+        </Box>
+        <Box key="description" flexDirection="column" alignItems="flex-start">
+          <Text bold>{say.description}</Text>
+          {description === '' ? <Text dimColor>{say.noDescription}</Text> : <Markdown text={isUnfolded ? cut(description, 8000) : foldText(description, FOLD_AT)} />}
+          {foldText(description, FOLD_AT) === description ? null : (
+            <Button key="unfold" label={isUnfolded ? say.fold : say.unfold} plain onPress={() => setPanel($, { unfolded: isUnfolded ? null : issue.id })} />
+          )}
+        </Box>
+        {hasDetails && panel.children.length > 0 ? (
+          <Box key="children" flexDirection="column" rowGap={0.6}>
+            <Text bold>{say.children(openChildren.length, panel.children.length)}</Text>
+            {openChildren.map(child => drawRow(rowUi, child, rows('child'), item => pick($, item.id)))}
+          </Box>
+        ) : null}
         <Select
           key={`status-${issue.id}`}
           label={say.status(issue.id)}
@@ -1903,11 +1952,6 @@ export const register: Register = (on, options) => {
             }
           }}
         />
-        <Box flexDirection="row" flexWrap="wrap" columnGap={1}>
-          <Button key="start" label={say.toPrompt} variant="primary" onPress={() => toPrompt($, startPrompt(issue))} />
-          <Button key="choose" label={say.switch} onPress={() => loadRows($, '')} />
-          <Button key="reload" label={say.reload} onPress={() => loadPanel($)} />
-        </Box>
         <Input
           key={`comment-${issue.id}-${panel.draftNo}`}
           label={say.comment(issue.id)}
@@ -1917,27 +1961,21 @@ export const register: Register = (on, options) => {
           submitLabel={say.commentSubmit}
           onSubmit={value => { void comment($, issue.id, value) }}
         />
-        {hasDetails && panel.children.length > 0 ? (
-          <Box flexDirection="column">
-            <Text bold>{say.children(openChildren.length, panel.children.length)}</Text>
-            {openChildren.map(child => row(child, 'child'))}
-          </Box>
-        ) : null}
         {hasDetails && panel.comments.length > 0 ? (
           <Box flexDirection="column" rowGap={1}>
             <Text bold>{say.comments}</Text>
             {panel.comments.map(one => (
               <Box flexDirection="column">
-                <Text dimColor>{`${one.author}, ${shortDate(one.at)}`}</Text>
-                <Markdown text={cut(one.body, 1500)} />
+                <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
+                  {picture({ source: avatarSvg(one.author), alt: '', width: 16 }, 16)}
+                  <Text bold>{one.author}</Text>
+                  <Text dimColor>{shortDate(one.at)}</Text>
+                </Box>
+                <Markdown text={cut(richText(one.body), 1500)} />
               </Box>
             ))}
           </Box>
         ) : null}
-        <Box flexDirection="column">
-          <Text bold>{say.description}</Text>
-          {issue.description === '' ? <Text dimColor>{say.noDescription}</Text> : <Markdown text={cut(issue.description, 8000)} />}
-        </Box>
       </Box>
     )
   })
