@@ -421,6 +421,9 @@ export const en = {
     comments: 'Latest comments',
     description: 'Description',
     noDescription: 'No description.',
+    use: 'Choose',
+    unfold: 'Whole description',
+    fold: 'Show less',
   },
 
   menu: {

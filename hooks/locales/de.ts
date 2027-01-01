@@ -399,6 +399,9 @@ export const de: Messages = {
     comments: 'Letzte Kommentare',
     description: 'Beschreibung',
     noDescription: 'Keine Beschreibung.',
+    use: 'Wählen',
+    unfold: 'Ganze Beschreibung',
+    fold: 'Weniger anzeigen',
   },
 
   menu: {

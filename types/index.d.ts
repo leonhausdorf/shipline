@@ -97,6 +97,8 @@ export type Panel = {
   draft: string
   /** Counts up so the comment field reappears fresh with `draft`. */
   draftNo: number
+  /** Ticket whose long description is unfolded. */
+  unfolded?: string | null
   busy: string | null
   error: string | null
   info: string | null

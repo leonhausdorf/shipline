@@ -199,6 +199,47 @@ export function plainText(markdown: string): string {
   return blocks.join(' ').replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Markdown from Linear for the Markdown element: mentions of tickets, documents and people come as tags it would show
+ * as they are. With an address they become links, without one their name; headings of folded parts become bold lines.
+ */
+export function richText(markdown: string): string {
+  const fence = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/
+  const attribute = (tag: string, name: string): string => tag.match(new RegExp(`\\b${name}="([^"]*)"`, 'i'))?.[1] ?? ''
+  return markdown
+    .split(fence)
+    .map((part, index) =>
+      // Code stays as it was written.
+      index % 2 === 1
+        ? part
+        : part
+            .replace(/<[a-z-]+\b[^>]*\/?>(?:[^<\n]*<\/[a-z-]+>)?/gi, tag => {
+              const label = attribute(tag, 'label') || (tag.match(/>([^<]*)<\//)?.[1] ?? '')
+              const href = attribute(tag, 'href')
+              return label !== '' && /^https:\/\//.test(href) ? `[${label}](${href})` : label
+            })
+            .replace(/^(?:>>>|\+\+\+)[ \t]+(?:#{1,6}[ \t]+)?(.+)$/gm, '**$1**')
+            .replace(/^(?:>>>|\+\+\+)[ \t]*$/gm, ''),
+    )
+    .join('')
+    .trim()
+}
+
+/** A description longer than this is folded in the ticket panel, so that its controls stay in reach. */
+export const FOLD_AT = 500
+
+/** The start of a long Markdown text, cut between two lines so no mark is left open; an open code block is closed. */
+export function foldText(markdown: string, length: number): string {
+  // A little more than allowed is not worth a click.
+  if (markdown.length <= length * 1.3) {
+    return markdown
+  }
+  const head = markdown.slice(0, length)
+  const line = head.lastIndexOf('\n')
+  const text = line > length * 0.4 ? head.slice(0, line).trimEnd() : cutWords(head, length - 1)
+  return (text.match(/^```/gm) ?? []).length % 2 === 1 ? `${text}\n\`\`\`` : `${text}${text.endsWith('…') ? '' : ' …'}`
+}
+
 /** A piece of a preview text: plain, or inline code. */
 export type Run = { text: string; code: boolean }
 

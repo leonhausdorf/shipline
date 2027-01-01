@@ -17,6 +17,7 @@ import type { Commit } from './git'
 import { priorityIcon, statusIcon } from './icons'
 import { t } from './i18n'
 import { codeRuns, cut } from './linear'
+import { drawRows } from './rows'
 import { themed } from './theme'
 
 type Ui = Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Button' | 'Link' | 'Svg'>
@@ -161,36 +162,9 @@ export type IssuesActions = { take: (row: IssueRow) => unknown; search: (query: 
 
 /** The tickets beside the chat: what is in progress first, each with a button that hands it to Claude. */
 export function drawIssues(ui: Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Button' | 'Link' | 'Input'> & Partial<Pick<Ui, 'Svg'>>, model: IssuesModel, on: IssuesActions): RenderElement {
-  const { Box, Text, Button, Link, Input, Svg } = ui
+  const { Box, Text, Button, Input } = ui
   const say = t()
-  const icon = (source: string, alt: string): RenderChildren => (Svg === undefined || source === '' ? null : <Svg source={themed(source)} alt={alt} width={16} height={16} />)
   const rows = model.rows ?? []
-  const isDone = (row: IssueRow): boolean => ['completed', 'canceled', 'duplicate'].includes(row.statusType)
-  const groups: ReadonlyArray<[string, readonly IssueRow[]]> = [
-    [say.issues.started, rows.filter(row => row.statusType === 'started')],
-    [say.issues.todo, rows.filter(row => row.statusType !== 'started' && !isDone(row))],
-    [say.issues.done, rows.filter(isDone)],
-  ]
-  const line = (row: IssueRow): RenderChildren => {
-    const url = model.linkOf(row.id)
-    const id = <Text bold={row.id === model.active}>{row.id}</Text>
-    return (
-      <Box key={`row-${row.id}`} flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={1}>
-        <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0}>
-          <Box flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1}>
-            {icon(statusIcon(row), `${say.card.status}: ${row.status}`)}
-            {url === undefined ? id : <Link href={url}>{id}</Link>}
-            <Text dimColor>{row.status}</Text>
-            {icon(priorityIcon(row.priority), `${say.card.priority}: ${say.card.priorities[row.priority] ?? ''}`)}
-          </Box>
-          <Text bold={row.id === model.active}>{row.title}</Text>
-        </Box>
-        <Box flexShrink={0}>
-          <Button key={`take-${row.id}`} label={say.issues.take} dimColor onPress={() => on.take(row)} />
-        </Box>
-      </Box>
-    )
-  }
   return (
     <Box flexDirection="column" rowGap={1}>
       <Input key="search" label={say.panel.search} placeholder={say.panel.searchHint} submitLabel={say.panel.searchSubmit} onSubmit={value => { void on.search(value) }} />
@@ -202,14 +176,7 @@ export function drawIssues(ui: Pick<ElementTable<'vscode'>, 'Box' | 'Text' | 'Bu
       {model.busy !== null ? <Text dimColor>{model.busy}</Text> : model.error !== null ? <Text color="error">{model.error}</Text> : null}
       {model.busy === null && model.error === null && model.rows !== null && rows.length === 0 ? <Text dimColor>{model.query === '' ? say.panel.noneAssigned : say.panel.nothingFound}</Text> : null}
       {rows.length === 0 ? null : <Text dimColor>{say.issues.hint}</Text>}
-      {groups.map(([name, list]) =>
-        list.length === 0 ? null : (
-          <Box key={name} flexDirection="column" rowGap={0.6}>
-            <Text bold dimColor>{`${name} (${list.length})`}</Text>
-            {list.map(line)}
-          </Box>
-        ),
-      )}
+      {drawRows(ui, rows, { active: model.active, linkOf: model.linkOf, label: say.issues.take, prefix: 'take' }, on.take)}
       {model.hasMore ? <Text dimColor>{say.issues.more}</Text> : null}
     </Box>
   )

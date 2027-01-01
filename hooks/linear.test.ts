@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { ticketPreview, warningChips } from './cards'
 import { commitOf, webOf } from './git'
-import { codeRuns, commentsOf, createdIn, cutWords, cycleName, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, sortRows, statusesOf, ticketInLink } from './linear'
+import { codeRuns, commentsOf, createdIn, cutWords, cycleName, foldText, isLinearTicket, issueOf, issuesOf, payloadOf, plainText, richText, sortRows, statusesOf, ticketInLink } from './linear'
 import { GERMAN, useSettings } from './testing'
 
 useSettings(GERMAN)
@@ -31,7 +31,7 @@ const PANE = {
 type Call = { server: string; tool: string; args: Record<string, unknown> }
 
 /** Linear and engine as a mock; returns the calls. */
-function engine(on: any, options: { failWrites?: boolean } = {}): Call[] {
+function engine(on: any, options: { failWrites?: boolean; description?: string } = {}): Call[] {
   const calls: Call[] = []
   let status = 'In Progress'
   on('mcp.call', (_: unknown, e: any) => {
@@ -45,7 +45,7 @@ function engine(on: any, options: { failWrites?: boolean } = {}): Call[] {
     }
     if (call.tool === 'save_issue' && typeof call.args.state === 'string') status = call.args.state
     const answers: Record<string, unknown> = {
-      get_issue: { ...ISSUE, id: call.args.id, status },
+      get_issue: { ...ISSUE, id: call.args.id, status, ...(options.description === undefined ? {} : { description: options.description }) },
       list_comments: { comments: [{ author: { name: 'Mara Lindt' }, body: 'Index fehlt', createdAt: '2026-12-15T10:00:00Z' }] },
       list_issues: { issues: call.args.parentId ? [{ ...ISSUE, id: 'ABC-13', title: 'Index bauen' }] : [{ ...ISSUE, id: 'ABC-14', title: 'Export' }] },
       list_issue_statuses: [{ name: 'Done', type: 'completed' }, { name: 'In Progress', type: 'started' }],
@@ -80,6 +80,26 @@ describe('Responses from Linear', () => {
     expect(ticketInLink('https://linear.app/acme/issue/ABC-12/suche')).toBe('ABC-12')
     expect(ticketInLink('https://example.com/issue/ABC-12')).toBe(undefined)
     expect(createdIn({ content: JSON.stringify({ id: 'OPS-54', team: 'Operations' }) })).toBe('OPS-54')
+  })
+})
+
+describe('Ticket panel', () => {
+  test('mentions from Linear become links, code stays as it was written', async () => {
+    expect(richText('Siehe <issue id="x" label="ABC-40" href="https://linear.app/acme/issue/ABC-40" />.')).toBe('Siehe [ABC-40](https://linear.app/acme/issue/ABC-40).')
+    expect(richText('Von <user id="u1" label="Mara" /> und <issue id="y" href="https://linear.app/acme/issue/ABC-41">ABC-41</issue>')).toBe('Von Mara und [ABC-41](https://linear.app/acme/issue/ABC-41)')
+    expect(richText('<doc label="Plan" href="javascript:alert(1)" />')).toBe('Plan')
+    expect(richText('Nutze `<Box label="x">` und\n```\n<issue label="ABC-1" />\n```')).toBe('Nutze `<Box label="x">` und\n```\n<issue label="ABC-1" />\n```')
+    expect(richText('>>> ## Details\nText\n>>>')).toBe('**Details**\nText')
+    expect(richText('a < b und c > d')).toBe('a < b und c > d')
+  })
+
+  test('a long description folds between two lines', async () => {
+    expect(foldText('kurz', 500)).toBe('kurz')
+    const long = Array.from({ length: 40 }, (_, index) => `Zeile ${index} mit etwas Text`).join('\n')
+    const folded = foldText(long, 500)
+    expect(folded.length <= 510).toBe(true)
+    expect(folded.endsWith('mit etwas Text …')).toBe(true)
+    expect(foldText(`Text\n\n\`\`\`\n${long}\n\`\`\``, 500).endsWith('\n```')).toBe(true)
   })
 })
 
@@ -287,6 +307,24 @@ describe('Interaction', () => {
     expect(drawn).toContain('Nicht gespeichert: Keine Berechtigung')
     expect(drawn).toContain('Wichtiger Text')
     await ui.unmount()
+  })
+
+  test('panel: head of the hover card, description before the fields, a long one unfolds', GERMAN, async ($, on) => {
+    engine(on, { description: `Siehe <issue id="x" label="ABC-40" href="https://linear.app/acme/issue/ABC-40" />.\n${'Noch eine Zeile.\n'.repeat(60)}Ganz am Ende.` })
+    await $.command.run({ command: 'ticket', args: 'ABC-12' } as never)
+    await settle()
+    for (const surface of ['desktop', 'vscode', 'terminal']) {
+      const ui = await $.ui.mount({ ...PANE, surface } as never)
+      const drawn = JSON.stringify(await ui.drawn())
+      expect(drawn).toContain('[ABC-40](https://linear.app/acme/issue/ABC-40)')
+      expect(drawn).toContain('Niemand zuständig')
+      expect(drawn.indexOf('"Beschreibung"') < drawn.indexOf('Status von ABC-12')).toBe(true)
+      expect(drawn.includes('Ganz am Ende.')).toBe(false)
+      await ui.press({ key: 'unfold' })
+      expect(JSON.stringify(await ui.drawn())).toContain('Ganz am Ende.')
+      await ui.press({ key: 'unfold' })
+      await ui.unmount()
+    }
   })
 
   test('panel without a ticket shows the picker', GERMAN, async ($, on) => {
