@@ -40,7 +40,7 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, **Add 
 
 In VS Code: open **Manage plugins** in the command menu (`/`) of the Claude Code extension, add the marketplace `leonhausdorf/shipline` and install shipline. Then start a new session.
 
-Built and tested with Claude Code 2.1.345 on Windows, for VS Code with extension 2.1.348. The desktop app shows icons, and explanations on hover; VS Code shows icons, buttons and panes beside the chat; the terminal shows the same band as text. The right-click menu entry is missing in VS Code; `/ticket ABC-12` takes you to the ticket there.
+Needs Claude Code 2.1.335 or newer; `claude --version` shows yours, and with an older one the band can stay away. Built and tested with 2.1.345 on Windows, for VS Code with extension 2.1.348. The desktop app shows icons, and explanations on hover; VS Code shows icons, buttons and panes beside the chat; the terminal shows the same band as text. The right-click menu entry is missing in VS Code; `/ticket ABC-12` takes you to the ticket there.
 
 ## Try it
 

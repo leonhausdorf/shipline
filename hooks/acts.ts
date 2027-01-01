@@ -6,6 +6,7 @@ import { startsDeploy } from './deploy'
 import { t } from './i18n'
 import type { StepKind } from './layout'
 import type { Messages } from './locales/en'
+import { segmentsOf, stepOf } from './shell'
 import { kindsOf, withoutText } from './track'
 
 /**
@@ -251,11 +252,11 @@ const at = (pattern: string): RegExp =>
 const GIT = String.raw`git(?:\s+-[cC]\s+\S+)*\s+`
 
 const COMMANDS: ReadonlyArray<[ActKind, RegExp]> = [
-  ['test', /\b(?:artisan\s+test|pest|phpunit|vitest|jest|pytest|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test(?!:e2e)(?::[\w-]+)?|(?:cargo|go|dotnet)\s+test|composer\s+(?:run\s+)?test|plugin\s+test)\b/i],
-  ['e2e', /\b(?:playwright\s+test|(?:npm|pnpm|yarn|bun)\s+run\s+test:e2e)\b/i],
-  ['types', /\b(?:vue-tsc|tsc|phpstan|larastan|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?type-?check|composer\s+(?:run\s+)?(?:stan|analyse)|cargo\s+check|go\s+vet)\b/i],
-  ['lint', /\b(?:eslint|pint|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::[\w-]+)?|composer\s+(?:run\s+)?lint)\b/i],
-  ['build', /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::[\w-]+)?|(?:next|vite|nuxt|cargo|go|dotnet)\s+build|alc(?:\.exe)?)\b/i],
+  ['e2e', /\b(?:playwright\s+test|cypress\s+run|test:e2e)\b/i],
+  ['test', /\b(?:artisan\s+test|pest|phpunit|vitest|jest|mocha|pytest|unittest|tox|nox|rspec|(?:npm|pnpm|yarn|bun)\s(?:.*\s)?(?:test|t)(?::[\w-]+)?|(?:cargo|go|dotnet|deno|swift|flutter|dart|mix|rails|rake|make|just|task|turbo|nx|mvnw?|turbo\s+run)\s+test|(?:gradlew?|xcodebuild)\s(?:.*\s)?test\w*|cargo\s+nextest|composer\s+(?:run\s+)?test|plugin\s+test)(?=\s|:|\.|$)/i],
+  ['types', /\b(?:vue-tsc|tsc|svelte-check|mypy|pyright|psalm|phpstan|larastan|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?type-?check|composer\s+(?:run\s+)?(?:stan|analyse)|cargo\s+check|go\s+vet)\b/i],
+  ['lint', /\b(?:eslint|oxlint|stylelint|pint|ruff|flake8|pylint|rubocop|swiftlint|clippy|golangci-lint|shellcheck|biome|credo|(?:make|just|task|deno|turbo|nx)\s+lint|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::[\w-]+)?|composer\s+(?:run\s+)?lint)\b/i],
+  ['build', /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::[\w-]+)?|(?:next|vite|nuxt|astro|cargo|go|dotnet|swift|make|just|task|turbo|nx)\s+build|alc(?:\.exe)?)\b/i],
   ['commit', /\bgit(?:\s+-[cC]\s+\S+)*\s+commit\b/i],
   ['push', /\bgit(?:\s+-[cC]\s+\S+)*\s+push\b/i],
   ['pr', /\b(?:glab\s+mr|gh\s+pr)\s+create\b/i],
@@ -315,6 +316,17 @@ function editOf(path: string): ActKind {
   return /\.(?:json|ya?ml|toml|ini|conf)$|(?:^|\/)\.env|\.config\.\w+$/i.test(file) ? 'config' : 'code'
 }
 
+/** Activities of one command. A check, commit or push only counts if the command really is one. */
+function actsIn(segment: string): ActKind[] {
+  const step = stepOf(segment)
+  const found = COMMANDS.filter(([kind, pattern]) => pattern.test(segment) && (kind === 'merge' || ACTS[kind].mode !== 'step' || ACTS[kind].step === step)).map(([kind]) => kind)
+  if (step !== 'check') {
+    return found
+  }
+  // A check of a kind the band does not know stays a check.
+  return [found.find(kind => ACTS[kind].step === 'check') ?? 'check']
+}
+
 /** Activities of a call in the order they run. */
 export function actsOf(tool: string, input: Readonly<Record<string, unknown>>): ActKind[] {
   const direct = TOOLS.find(([pattern]) => pattern.test(tool))
@@ -331,17 +343,11 @@ export function actsOf(tool: string, input: Readonly<Record<string, unknown>>): 
       .map(kind => (kind === 'note' && /__(?:save_issue|update_issue|editJiraIssue|transitionJiraIssue)$/.test(tool) ? 'ticket' : kind))
   }
   const command = withoutText(String(input.command ?? ''))
-  const found = COMMANDS.map(([kind, pattern]) => ({ kind, at: command.search(pattern) }))
-    .filter(item => item.at >= 0)
-    .sort((a, b) => a.at - b.at)
-    .map(item => item.kind)
-  // A check of a kind the band does not know stays a check.
-  const isOther = kinds.includes('check') && !found.some(kind => ACTS[kind].step === 'check')
+  const found = new Set(segmentsOf(command).flatMap(actsIn))
   const isDeploy = startsDeploy(command)
   return [
-    ...(isOther ? (['check'] as const) : []),
     // A deployment over SSH is a deployment, not just a server command.
-    ...found.filter(kind => kind !== 'ssh' || !isDeploy),
+    ...[...found].filter(kind => kind !== 'ssh' || !isDeploy),
     ...(isDeploy ? (['deploy'] as const) : []),
     ...(kinds.includes('note') ? (['note'] as const) : []),
   ]

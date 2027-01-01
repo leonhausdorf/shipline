@@ -6,6 +6,10 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 
 - The band leads all the way to the merge: an open pull request is no longer "Done" once CI passes. It shows **Waiting for review**, then **Merge** as the next step, and **Done** after the merge. A draft suggests **Mark ready**, a branch behind its target **Update branch**
 - An approved pull request and an outdated branch have their own icon and explanation, and a review that comes in shows up without a new message
+- The README names the oldest supported Claude Code, 2.1.335, and every change is tested with it
+- `/shipline` names Linear and YouTrack separately, so an error from YouTrack no longer shows up as one from Linear
+- The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken
+- Only commands that really run count: `cat jest.config.js`, `npm install -D vitest`, a commit message about tests or `git push --dry-run` no longer tick off a step. More checks are recognized, among them Ruff, mypy, Biome, Deno, Gradle, Maven, Swift, Xcode, RSpec, Flutter, Make, Turborepo and Nx
 
 ## 1.2.3
 
