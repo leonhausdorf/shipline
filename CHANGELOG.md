@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- Only commands that really run count: `cat jest.config.js`, `npm install -D vitest`, a commit message about tests or `git push --dry-run` no longer tick off a step. More checks are recognized, among them Ruff, mypy, Biome, Deno, Gradle, Maven, Swift, Xcode, RSpec, Flutter, Make, Turborepo and Nx
+
 ## 1.2.3
 
 - The ticket preview is as wide as the app lets a card be (360 px), description and comment are in body text size, and inline code in them shows as code
