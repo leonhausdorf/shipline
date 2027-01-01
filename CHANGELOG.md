@@ -5,6 +5,7 @@ Versions follow [Semantic Versioning](https://semver.org): a patch fixes somethi
 ## Unreleased
 
 - The band also starts when another plugin already has `/ticket` or `/shipline`; `/shipline` says which command is taken
+- Only commands that really run count: `cat jest.config.js`, `npm install -D vitest`, a commit message about tests or `git push --dry-run` no longer tick off a step. More checks are recognized, among them Ruff, mypy, Biome, Deno, Gradle, Maven, Swift, Xcode, RSpec, Flutter, Make, Turborepo and Nx
 
 ## 1.2.3
 
