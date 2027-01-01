@@ -1,3 +1,4 @@
+import { jiraPage, jiraSearch, jiraSites } from './jira'
 import { describe, expect, test } from 'claude-code/testing'
 
 import { ENGLISH, GERMAN } from './testing'
@@ -22,6 +23,14 @@ const YOUTRACK = [
   // OPS is a Linear team too (testing.ts), as while moving from one system to the other.
   { id: 'OPS-1022', url: 'https://acme.youtrack.cloud/issue/OPS-1022', summary: 'Zentrale einrichten', resolvedAt: null, customFields: { State: 'Offen', Priority: 'Normal' } },
 ]
+/** Jira as its REST interface writes issues; the connector was not at hand, so its answer is an assumption. */
+const JIRA_SITES = [{ id: 'c1', url: 'https://acme.atlassian.net' }, { id: 'c1', url: 'https://acme.atlassian.net' }]
+const JIRA = [
+  { key: 'PAY-5', fields: { summary: 'Rechnung als PDF', status: { name: 'Wird geprüft', statusCategory: { key: 'indeterminate' } }, priority: { name: 'Highest' }, assignee: { displayName: 'Mara Lindt' }, duedate: '2027-01-04' } },
+  // Of a known project, but not in my list.
+  { key: 'PAY-90', fields: { summary: 'Mahnung verschicken', status: { name: 'Zu erledigen', statusCategory: { key: 'new' } }, priority: { name: 'Low' } } },
+]
+const JIRA_TOOLS = ['searchJiraIssuesUsingJql', 'getAccessibleAtlassianResources'].map(name => ({ name: `mcp__atlassian__${name}`, description: '', mcp: true }))
 const YOUTRACK_TOOLS = ['search_issues', 'get_issue_fields_schema', 'log_work'].map(name => ({ name: `mcp__youtrack__${name}`, description: '', mcp: true }))
 /** Open, but not mine: only a search for its number finds it. */
 const NOT_MINE = { ...YOUTRACK[2]!, id: 'OPS-900', url: 'https://acme.youtrack.cloud/issue/OPS-900', summary: 'Firewall prüfen' }
@@ -42,6 +51,11 @@ function engine(on: any, linear: { isDown: boolean } = { isDown: false }, youtra
       const query = String(e.args?.query)
       const issuesPage = query.startsWith('issue ID') ? [...YOUTRACK, NOT_MINE].filter(one => query.endsWith(one.id)) : YOUTRACK
       return { value: { content: [{ type: 'text', text: JSON.stringify({ issuesPage, hasNextPage: false }) }], isError: false } }
+    }
+    if (e.server === 'atlassian') {
+      const jql = String(e.args?.jql)
+      const text = e.tool === 'getAccessibleAtlassianResources' ? JIRA_SITES : { issues: jql.startsWith('key') ? JIRA.filter(one => jql.includes(`"${one.key}"`)) : JIRA.slice(0, 1) }
+      return { value: { content: [{ type: 'text', text: JSON.stringify(text) }], isError: false } }
     }
     if (e.server !== 'claude.ai Linear') return { deny: `no connected MCP tool "${e.tool}" on a server named "${e.server}"` }
     // The wording is made up on purpose: nothing may depend on it.
@@ -174,6 +188,40 @@ describe('VS Code', () => {
       for (const part of [title, `https://acme.youtrack.cloud/issue/${id}`]) expect(drawn).toContain(part)
       await ui.unmount()
     }
+  })
+
+  test('issues and the active ticket also come from Jira', GERMAN, async ($, on) => {
+    const seen = engine(on)
+    on('tool.list', () => ({ value: JIRA_TOOLS }) as never)
+    on('prompt.submit', (_: unknown, e: any) => ({ text: e.text }) as never)
+    await $.prompt.submit({ text: 'Bitte PAY-90 ansehen' } as never)
+    await settle()
+    let ui = await band($)
+    let drawn = JSON.stringify(await ui.drawn())
+    for (const part of ['PAY-90', 'Mahnung verschicken', 'https://acme.atlassian.net/browse/PAY-90', 'Status: Zu erledigen']) expect(drawn).toContain(part)
+    await ui.press({ key: 'issues' })
+    await ui.unmount()
+    await settle()
+    const pane = await $.ui.mount({ plugin: 'shipline', surface: 'vscode', component: 'Pane', requestId: 'shipline-issues', props: PANE } as never)
+    drawn = JSON.stringify(await pane.drawn())
+    for (const part of ['In Arbeit (1)', 'Rechnung als PDF']) expect(drawn).toContain(part)
+    await pane.press({ key: 'take-PAY-5' })
+    expect(seen.filled[0]).toContain('PAY-5')
+    await pane.unmount()
+    expect(JSON.stringify(await $.command.run({ command: 'shipline', args: '' } as never))).toContain('Jira: verbunden.')
+  })
+
+  test('Jira answers: both list shapes, sites and a search that cannot be changed', () => {
+    const site = { id: 'c1', url: 'https://acme.atlassian.net' }
+    expect(jiraSites(JIRA_SITES)).toEqual([site])
+    expect(jiraSites([{ id: 'x', url: 'http://evil' }])).toEqual([])
+    const flat = jiraPage({ issues: JIRA, isLast: false }, site)
+    expect(flat.hasMore).toBe(true)
+    expect(flat.issues.map(one => [one.id, one.statusType, one.priority, one.dueDate])).toEqual([['PAY-5', 'started', 1, '2027-01-04'], ['PAY-90', 'unstarted', 4, null]])
+    expect(jiraPage({ issues: { nodes: JIRA, pageInfo: { hasNextPage: false } } }, site)).toEqual({ issues: flat.issues, hasMore: false })
+    expect(() => jiraPage({ results: [] }, site)).toThrow()
+    expect(jiraSearch('pdf" OR project = X')).toContain('text ~ "pdf OR project X" AND')
+    expect(jiraSearch('pay-90')).toBe('key = "PAY-90"')
   })
 
   test('while Linear is down, a ticket of a shared key is not taken from YouTrack', GERMAN, async ($, on) => {

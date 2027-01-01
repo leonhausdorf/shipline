@@ -174,6 +174,8 @@ declare module 'claude-code' {
       fault: string | null
       /** Last error when reading from YouTrack. */
       youtrackFault: string | null
+      /** Last error when reading from Jira. */
+      jiraFault: string | null
     }
   }
 }
