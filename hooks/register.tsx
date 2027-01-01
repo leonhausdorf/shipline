@@ -109,6 +109,7 @@ const beatAtom = atom({ plugin: 'shipline', key: 'beat' } as const, 0)
 const ticketsAtom = atom({ plugin: 'shipline', key: 'tickets' } as const, false)
 const serverAtom = atom({ plugin: 'shipline', key: 'server' } as const, null)
 const faultAtom = atom({ plugin: 'shipline', key: 'fault' } as const, null)
+const youtrackFaultAtom = atom({ plugin: 'shipline', key: 'youtrackFault' } as const, null)
 
 const PANE = 'shipline-ticket'
 const LEGEND = 'shipline-icons'
@@ -588,11 +589,11 @@ async function refreshYouTrackIssue($: EngineInterface, ticket: string): Promise
     const issue = (await youtrack($, `issue ID: ${ticket}`)).issues.find(one => one.id === ticket)
     if (issue !== undefined && (await readProgress($)).ticket === ticket) {
       await update($, issueAtom, () => issue)
-      await update($, faultAtom, () => null)
+      await update($, youtrackFaultAtom, () => null)
     }
     return issue !== undefined
   } catch (error) {
-    await update($, faultAtom, () => messageOf(error))
+    await update($, youtrackFaultAtom, () => messageOf(error))
     return false
   }
 }
@@ -718,7 +719,7 @@ async function loadPanel($: EngineInterface): Promise<void> {
   const { ticket } = await readProgress($)
   const issue = await read($, issueAtom)
   if (issue === null || issue.id !== ticket) {
-    await setPanel($, { busy: null, error: (await read($, faultAtom)) ?? t().panel.noData })
+    await setPanel($, { busy: null, error: (isYouTrackTicket(ticket) ? await read($, youtrackFaultAtom) : await read($, faultAtom)) ?? t().panel.noData })
     return
   }
   try {
@@ -1056,7 +1057,7 @@ export const register: Register = (on, options) => {
     const isHidden = await read($, hidden)
     await update($, hidden, () => !isHidden)
     return {
-      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '')}`,
+      text: `${summary(await readProgress($), await partsOf($))}. ${t().command.state(isHidden, lastLayout, (await read($, faultAtom)) ?? (await read($, serverAtom)) ?? '', YOUTRACK_SERVERS.size === 0 ? null : ((await read($, youtrackFaultAtom)) ?? ''))}`,
     }
   })
 

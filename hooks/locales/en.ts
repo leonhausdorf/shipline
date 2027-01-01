@@ -309,8 +309,9 @@ export const en = {
     noChange: 'No changes yet',
     changes: (count: number) => `${count} ${count === 1 ? 'change' : 'changes'}`,
     legend: 'Legend: ● grey done, ● yellow outdated, ● red failed, ○ open, ◌ running',
-    state: (isShown: boolean, layout: string, linear: string) =>
-      `Band ${isShown ? 'shown' : 'hidden'}. Last drawn: ${layout || 'not yet'}. Linear: ${linear || 'not asked yet'}.`,
+    /** `youtrack`: null without a YouTrack connection, empty without an error. */
+    state: (isShown: boolean, layout: string, linear: string, youtrack: string | null) =>
+      `Band ${isShown ? 'shown' : 'hidden'}. Last drawn: ${layout || 'not yet'}. Linear: ${linear || 'not asked yet'}.${youtrack === null ? '' : ` YouTrack: ${youtrack || 'connected'}.`}`,
     cleared: 'Band cleared.',
     updated: 'Band updated.',
   },

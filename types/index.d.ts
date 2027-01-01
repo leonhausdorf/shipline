@@ -164,7 +164,10 @@ declare module 'claude-code' {
       /** Is there a ticket system in this session? */
       tickets: boolean
       server: string | null
+      /** Last error when reading from Linear. */
       fault: string | null
+      /** Last error when reading from YouTrack. */
+      youtrackFault: string | null
     }
   }
 }

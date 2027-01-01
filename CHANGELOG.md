@@ -2,6 +2,10 @@
 
 Versions follow [Semantic Versioning](https://semver.org): a patch fixes something, a minor version adds something, a major version changes settings or behavior you may rely on.
 
+## Unreleased
+
+- `/shipline` names Linear and YouTrack separately, so an error from YouTrack no longer shows up as one from Linear
+
 ## 1.2.3
 
 - The ticket preview is as wide as the app lets a card be (360 px), description and comment are in body text size, and inline code in them shows as code
