@@ -3,13 +3,13 @@
 // Pure functions without $.
 
 import type { Badge, Deploy, Issue, IssueRow, Latest, PlanItem, PrState, PullRequest } from '../types'
-import { TONE_FILL, avatarSvg, badgeIcon, cardIcon, cardSvg, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
+import { THREADS_PATH, TONE_FILL, avatarSvg, badgeIcon, cardIcon, cardSvg, chipSvg, ciIcon, flowIcon, labelSvg, progressGlyph } from './badges'
 import type { Drawn } from './badges'
 import type { Flow, FlowMark } from './flow'
 import { cardGlyph, priorityIcon, statusColor, statusIcon, svg16 } from './icons'
 import { t } from './i18n'
 import { cutWords, plainText, shortDate } from './linear'
-import { THREADS_PATH, prIcon } from './pr-icons'
+import { prIcon } from './pr-icons'
 
 export type Section = {
   /** Svg in the icon column, 24 x 20 px. */
