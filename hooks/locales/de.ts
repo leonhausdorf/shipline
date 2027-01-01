@@ -145,6 +145,26 @@ export const de: Messages = {
     now: running => `${running} gerade`,
   },
 
+  chain: {
+    toPr: 'Bis zum PR',
+    toPush: 'Alles pushen',
+    tag: 'In einem Auftrag',
+    meaning: steps => `Claude erledigt nacheinander: ${steps}. Gemergt wird nicht.`,
+    name: { ticket: 'Ticket', check: 'Prüfung', commit: 'Commit', push: 'Push', note: 'Kommentar', journal: 'Notiz' },
+    introPr: 'Bring die Arbeit bitte in einem Zug bis zum PR:',
+    introPush: 'Bring die Arbeit bitte in einem Zug auf den Stand des PR:',
+    step: {
+      ticket: 'Such das passende Ticket oder leg eins im richtigen Team an.',
+      check: 'Lass die passenden Tests und Prüfungen laufen.',
+      commit: 'Committe die Änderungen dieser Sitzung.',
+      push: 'Pushe den Branch.',
+      pr: 'Pushe den Branch und öffne einen neuen PR.',
+      note: 'Schreib Ergebnis und nächsten Schritt als Kommentar ins Ticket und setz den Status passend.',
+      journal: 'Schreib die Sitzungsnotiz.',
+    },
+    stop: 'Schlägt etwas fehl, behebe klare Ursachen selbst. Sonst halte an und sag mir, woran es liegt. Den PR bitte nicht mergen.',
+  },
+
   flow: {
     now: 'Jetzt',
     next: 'Als Nächstes',
@@ -359,6 +379,7 @@ export const de: Messages = {
     aborted: 'Antwort abgebrochen',
     error: 'API-Fehler oder abgelehnt',
     fix: 'Als Nächstes beheben',
+    chain: 'Alle offenen Schritte in einem Auftrag',
   },
 
   linear: {

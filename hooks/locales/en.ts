@@ -4,6 +4,7 @@ import type { ActKind, BadgeIcon, Deploy, PrChecks, PrState } from '../../types'
 import type { MergeNeed, StepKind } from '../layout'
 import type { StepState } from '../track'
 
+type ChainStep = Record<Exclude<StepKind, 'merge'> | 'ticket', string>
 type ByStep = Record<StepKind, string>
 type Pair = readonly [string, string]
 
@@ -155,6 +156,27 @@ export const en = {
     start: 'Start',
     fix: 'Fix',
     now: (running: string) => running,
+  },
+
+  /** All open steps in one request. */
+  chain: {
+    toPr: 'All the way to PR',
+    toPush: 'Push it all',
+    tag: 'In one request',
+    meaning: (steps: string) => `Claude does one after the other: ${steps}. It does not merge.`,
+    name: { ticket: 'ticket', check: 'checks', commit: 'commit', push: 'push', note: 'comment', journal: 'notes' } as ChainStep,
+    introPr: 'Please take this work all the way to a PR in one go:',
+    introPush: 'Please bring the PR up to date with this work in one go:',
+    step: {
+      ticket: 'Find the matching ticket or create it in the right team.',
+      check: 'Run the tests and checks that cover these changes.',
+      commit: 'Commit the changes from this session.',
+      push: 'Push the branch.',
+      pr: 'Push the branch and open a new PR.',
+      note: 'Comment the result and the next step on the ticket and set its status accordingly.',
+      journal: 'Write the session notes.',
+    } as ChainStep & { pr: string },
+    stop: 'If something fails, fix clear causes yourself. Otherwise stop and tell me what is wrong. Please do not merge the PR.',
   },
 
   flow: {
@@ -381,6 +403,7 @@ export const en = {
     aborted: 'Answer interrupted',
     error: 'API error or declined',
     fix: 'Fix this next',
+    chain: 'All open steps in one request',
   },
 
   linear: {

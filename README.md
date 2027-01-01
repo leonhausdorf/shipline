@@ -45,7 +45,7 @@ Needs Claude Code 2.1.335 or newer; `claude --version` shows yours, and with an 
 ## Try it
 
 1. **See what is left.** Ask Claude to "fix the typo in the README". The band shows that the change is not checked or committed yet and suggests the next step.
-2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. Once the pull request is open, the band follows CI and review and suggests the merge when nothing stands in its way.
+2. **Ship with clicks.** Click the next step, such as running the tests, committing or opening a pull request, read the request in your prompt and press Enter. **All the way to PR** puts all open steps into one request. Once the pull request is open, the band follows CI and review and suggests the merge when nothing stands in its way.
 3. **Work on a ticket.** With Linear connected, run `/ticket ABC-12` with a ticket of yours. You see title, status and comments, and can change the status right there. In VS Code, click **Issues** in the band and **Use** next to a ticket.
 
 The first two need a Git repository, and the pull request also needs the [GitHub CLI](https://cli.github.com). No extra account is needed for shipline itself.

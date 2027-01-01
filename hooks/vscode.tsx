@@ -42,11 +42,13 @@ export type BandModel = {
   flow: Flow
   /** The request for the next step; empty when a click has nothing to insert. */
   prompt: string
+  /** Label of the button for all open steps in one request; null for none. */
+  chain: string | null
   /** Is there a ticket system to list issues from? */
   hasIssues: boolean
   columns: number
 }
-export type BandActions = { insert: () => unknown; openIssues: () => unknown; openOverview: () => unknown }
+export type BandActions = { insert: () => unknown; insertChain: () => unknown; openIssues: () => unknown; openOverview: () => unknown }
 
 /** px per column of the code font and per character of the interface font, on the safe side. */
 const COLUMN = 7.2
@@ -110,7 +112,14 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
 
   const front = (before === null ? 0 : 16 + GAP) + (ticket === null ? 0 : ticket.length * CHAR + GAP) + (status === null ? 0 : 16 + GAP)
   const buttons = (step === null ? 0 : step.width + GAP) + (canInsert ? buttonWidth(next.word) : 0) + (model.hasIssues ? buttonWidth(say.issues.open) : 0) + buttonWidth(say.overview.open)
-  const fit = fitBand(model.columns, { front, buttons, title: title.length, tasks: widths(model.tasks), lead: widths(model.lead), own: widths(model.own) })
+  const fitWith = (extra: number): BandFit =>
+    fitBand(model.columns, { front, buttons: buttons + extra, title: title.length, tasks: widths(model.tasks), lead: widths(model.lead), own: widths(model.own) })
+  const plain = fitWith(0)
+  const chainWidth = model.chain === null ? 0 : buttonWidth(model.chain)
+  const wide = fitWith(chainWidth)
+  // The shortcut must not cost a second line or one of Claude's badges.
+  const hasChain = model.chain !== null && wide.lines === plain.lines && wide.own === plain.own && buttons + chainWidth <= model.columns * COLUMN
+  const fit = hasChain ? wide : plain
   const marks = [...(fit.hasTasks ? model.tasks : []), ...model.lead.slice(0, fit.lead)]
   const ownMarks = model.own.slice(0, fit.own).map((mark, index) => picture(`own-${index}`, mark.one, BADGE_HEIGHT))
   const id = ticket === null ? null : <Text bold>{ticket}</Text>
@@ -139,6 +148,7 @@ export function drawBand(ui: Ui, model: BandModel, on: BandActions): RenderEleme
       <Box key="flow" flexDirection="row" flexWrap="nowrap" alignItems="center" columnGap={0.6} flexShrink={0}>
         {step === null ? null : picture('step', step, BADGE_HEIGHT)}
         {canInsert ? button('insert', next.word, on.insert) : null}
+        {hasChain && model.chain !== null ? button('chain', model.chain, on.insertChain) : null}
         {model.hasIssues ? button('issues', say.issues.open, on.openIssues) : null}
         {button('overview', say.overview.open, on.openOverview)}
         {fit.lines === 2 ? ownMarks : null}
@@ -186,6 +196,8 @@ export type OverviewModel = {
   step: Card
   /** Label of the button that inserts the request of `step`; null when there is none. */
   insert: string | null
+  /** All open steps in one request; null when there is nothing to bundle. */
+  chain: Card | null
   preview: Preview | null
   /** Says what is known about the ticket while there is no preview; null when tickets do not matter here. */
   ticket: Card | null
@@ -194,7 +206,7 @@ export type OverviewModel = {
   /** The hash was copied a moment ago. */
   isCopied: boolean
 }
-export type OverviewActions = { insert: () => unknown; copy: (surface: RenderSurface) => unknown; /** Edits the ticket in the panel; null where that is not possible. */ openTicket: (() => unknown) | null }
+export type OverviewActions = { insert: () => unknown; insertChain: () => unknown; copy: (surface: RenderSurface) => unknown; /** Edits the ticket in the panel; null where that is not possible. */ openTicket: (() => unknown) | null }
 
 /** Everything the desktop app shows in hover cards, one below the other. */
 export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & Partial<Pick<Ui, 'Svg'>>, model: OverviewModel, on: OverviewActions): RenderElement {
@@ -249,6 +261,12 @@ export function drawOverview(ui: Pick<Ui, 'Box' | 'Text' | 'Button' | 'Link'> & 
           <Text>{step.click.text}</Text>
           {step.click.detail === undefined ? null : <Text dimColor>{step.click.detail}</Text>}
           <Button key="insert" label={model.insert} variant="primary" onPress={() => on.insert()} />
+        </Box>
+      )}
+      {model.chain === null ? null : (
+        <Box key="chain-request" flexDirection="column" alignItems="flex-start" rowGap={0.4}>
+          {card('chain-card', model.chain)}
+          <Button key="chain" label={model.chain.sections[0]?.title ?? ''} dimColor onPress={() => on.insertChain()} />
         </Box>
       )}
       {preview === null ? null : (
